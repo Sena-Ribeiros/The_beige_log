@@ -1,0 +1,109 @@
+// Tiny helpers for building the interface without a framework.
+
+type Child = Node | string | null | undefined | false;
+type Attrs = Record<string, string | number | boolean | EventListener | undefined>;
+
+export function h<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Attrs = {}, ...children: (Child | Child[])[]): HTMLElementTagNameMap[K] {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (v === undefined || v === false) continue;
+    if (k.startsWith("on") && typeof v === "function") el.addEventListener(k.slice(2), v as EventListener);
+    else if (k === "class") el.className = String(v);
+    else if (k === "html") el.innerHTML = String(v);
+    else if (k === "value" && "value" in el) (el as HTMLInputElement).value = String(v);
+    else if (v === true) el.setAttribute(k, "");
+    else el.setAttribute(k, String(v));
+  }
+  for (const c of children.flat()) {
+    if (c === null || c === undefined || c === false) continue;
+    el.append(typeof c === "string" ? document.createTextNode(c) : c);
+  }
+  return el;
+}
+
+export function prettyDate(d: string, long = false): string {
+  return new Date(d + "T12:00:00").toLocaleDateString(undefined, long
+    ? { weekday: "long", day: "numeric", month: "long", year: "numeric" }
+    : { day: "numeric", month: "short", year: "numeric" });
+}
+
+let toastTimer: number | undefined;
+export function toast(message: string, kind: "ok" | "error" = "ok") {
+  let el = document.querySelector<HTMLDivElement>(".toast");
+  if (!el) {
+    el = h("div", { class: "toast", role: "status" });
+    document.body.append(el);
+  }
+  el.textContent = message;
+  el.dataset.kind = kind;
+  el.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = window.setTimeout(() => el!.classList.remove("show"), kind === "error" ? 6000 : 2200);
+}
+
+/** A row of numbered buttons, like 1 to 10, acting as a single choice. */
+export function scale(opts: {
+  name: string;
+  min: number;
+  max: number;
+  value?: number;
+  lowLabel?: string;
+  highLabel?: string;
+  format?: (v: number) => string;
+  onChange: (v: number | undefined) => void;
+}): HTMLElement {
+  const wrap = h("div", { class: "scale", role: "radiogroup", "aria-label": opts.name });
+  const buttons: HTMLButtonElement[] = [];
+  let current = opts.value;
+  const paint = () => buttons.forEach((b) => b.classList.toggle("on", Number(b.dataset.v) === current));
+  for (let v = opts.min; v <= opts.max; v++) {
+    const b = h("button", {
+      type: "button",
+      role: "radio",
+      "data-v": v,
+      onclick: () => {
+        current = current === v ? undefined : v; // click again to clear
+        paint();
+        opts.onChange(current);
+      },
+    }, opts.format ? opts.format(v) : String(v));
+    buttons.push(b);
+    wrap.append(b);
+  }
+  paint();
+  if (!opts.lowLabel && !opts.highLabel) return wrap;
+  return h("div", { class: "scale-wrap" }, wrap, h("div", { class: "scale-ends" }, h("span", {}, opts.lowLabel ?? ""), h("span", {}, opts.highLabel ?? "")));
+}
+
+/** A field for reusable tags, with suggestions from tags used before. */
+export function tagInput(opts: { value: string[]; known: string[]; placeholder: string; onChange: (v: string[]) => void }): HTMLElement {
+  const tags = [...opts.value];
+  const wrap = h("div", { class: "tags" });
+  const list = h("div", { class: "tag-list" });
+  const input = h("input", { type: "text", placeholder: opts.placeholder });
+  const sugg = h("div", { class: "tag-suggest" });
+  const add = (t: string) => {
+    const v = t.trim().toLowerCase();
+    if (v && !tags.includes(v)) {
+      tags.push(v);
+      opts.onChange([...tags]);
+    }
+    input.value = "";
+    render();
+  };
+  const render = () => {
+    list.replaceChildren(...tags.map((t) => h("span", { class: "tag" }, t, h("button", {
+      type: "button", "aria-label": `Remove ${t}`, onclick: () => { tags.splice(tags.indexOf(t), 1); opts.onChange([...tags]); render(); },
+    }, "×"))));
+    const unused = opts.known.filter((k) => !tags.includes(k)).slice(0, 12);
+    sugg.replaceChildren(...unused.map((k) => h("button", { type: "button", class: "chip", onclick: () => add(k) }, "+ " + k)));
+  };
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" || e.key === ",") { e.preventDefault(); add(input.value); }
+    if (e.key === "Backspace" && !input.value && tags.length) { tags.pop(); opts.onChange([...tags]); render(); }
+  });
+  input.addEventListener("blur", () => input.value && add(input.value));
+  render();
+  wrap.append(list, input, sugg);
+  return wrap;
+}
