@@ -1,0 +1,15 @@
+# Personal journal data must never be committed.
+# Log files ("vaults") live wherever the user keeps them, outside this repo.
+*.beigelog
+*.beigelog.bak
+data/
+logs/
+*.csv
+*.jsonl
+
+# Build output and dependencies
+node_modules/
+dist/
+src-tauri/target/
+.DS_Store
+Thumbs.db
