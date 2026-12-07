@@ -1,5 +1,9 @@
 import type { App } from "../main";
-import { DayEntry } from "../model";
+import { DayEntry, isLate } from "../model";
+import { MOOD_DAY, anchorLabel } from "../anchors";
+import { thoughtById } from "../thoughts";
+import { moodColor } from "../charts";
+import { lateNote } from "./today";
 import { inStage, stagesOf } from "../stats";
 import { h, prettyDate } from "../ui";
 
@@ -23,14 +27,18 @@ export function journalView(page: HTMLElement, app: App) {
     list.replaceChildren(
       rows.length === 0 ? h("p", { class: "empty" }, app.log.entries.length ? "Nothing matches." : "No days logged yet.") : "",
       ...rows.map((e) => h("button", { class: "entry", onclick: () => app.go("today", e.date) },
-        h("div", { class: "entry-mood", "data-m": e.mood, "aria-label": `Mood ${e.mood} out of 10` }, String(e.mood)),
+        h("div", { class: "entry-mood", style: e.mood !== undefined ? `background:${moodColor(e.mood)};color:${e.mood <= 2 || e.mood >= 9 ? "#fff" : "inherit"}` : "", "aria-hidden": "true" }, e.mood !== undefined ? String(e.mood) : "·"),
         h("div", { class: "entry-body" },
-          h("div", { class: "entry-date" }, prettyDate(e.date, true)),
-          (e.highPoint || e.lowPoint) && h("div", { class: "entry-hl" },
-            e.highPoint && h("span", {}, "▲ " + e.highPoint),
-            e.lowPoint && h("span", {}, "▼ " + e.lowPoint)),
-          e.journal && h("p", { class: "entry-text" }, e.journal.length > 260 ? e.journal.slice(0, 260) + "…" : e.journal),
-          (e.activities.length > 0 || e.tags.length > 0) && h("div", { class: "entry-tags" }, ...[...e.activities, ...e.tags].map((t) => h("span", { class: "tag small" }, t))),
+          h("div", { class: "entry-date" }, prettyDate(e.date, true),
+            e.mood !== undefined ? h("span", { class: "entry-word" }, anchorLabel(MOOD_DAY, e.mood)) : h("span", { class: "entry-word" }, e.morningMood !== undefined ? "Morning only" : "Time use only"),
+            e.morningMood !== undefined ? h("span", { class: "muted small" }, " · woke up " + anchorLabel(MOOD_DAY, e.morningMood).toLowerCase()) : null,
+            isLate(e) ? h("span", { class: "badge-late" }, lateNote(e.date, e.eveningAt, "Evening") ?? "") : null),
+          (e.highPoint || e.lowPoint) ? h("div", { class: "entry-hl" },
+            e.highPoint ? h("span", {}, "▲ " + e.highPoint) : null,
+            e.lowPoint ? h("span", {}, "▼ " + e.lowPoint) : null) : null,
+          e.journal ? h("p", { class: "entry-text" }, e.journal.length > 260 ? e.journal.slice(0, 260) + "…" : e.journal) : null,
+          (e.activities.length > 0 || e.tags.length > 0) ? h("div", { class: "entry-tags" }, ...[...e.activities, ...e.tags].map((t) => h("span", { class: "tag small" }, t))) : null,
+          thoughtById(e.thoughtId) ? h("p", { class: "entry-thought" }, "Thought: " + thoughtById(e.thoughtId)!.text.split(". ")[0] + "…") : null,
         ),
       )),
     );

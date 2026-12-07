@@ -1,30 +1,59 @@
 // The shape of a .beigelog file. The file is plain JSON so it stays readable
 // in any text editor and can be opened from anywhere, like an Obsidian vault.
 
-export const FILE_FORMAT = "the-beige-log";
-export const FILE_VERSION = 1;
+import { parseTimeUse } from "./timeuse";
 
-/** One day in the journal. Only `date` and `mood` are required. */
+export const FILE_FORMAT = "the-beige-log";
+export const FILE_VERSION = 2;
+
+/**
+ * One day in the journal. A day has a morning part (how you woke up, last
+ * night's sleep) and an evening part (how the day went). Every field is
+ * optional, so a day can hold only one of the two parts.
+ */
 export interface DayEntry {
   date: string; // YYYY-MM-DD
-  mood: number; // 1 to 10, overall mood of the day
-  moodVsUsual?: number; // -2 (much worse than usual) to +2 (much better)
+
+  // Morning
+  morningMood?: number; // 1 to 10, how you woke up feeling
+  sleepHours?: number; // hours slept last night
+  sleepQuality?: number; // 1 to 5
+  thoughtId?: string; // the thought of the day that was shown
+
+  // Evening
+  mood?: number; // 1 to 10, overall mood of the day
   energy?: number; // 1 to 5
   stress?: number; // 1 to 5
-  sleepHours?: number; // hours slept the night before
-  sleepQuality?: number; // 1 to 5
+  present?: number; // 1 to 5, how present you were (Killingsworth and Gilbert)
+  rushed?: number; // 1 to 5, how rushed you felt (Whillans)
   workload?: number; // 1 to 5
   partner?: number; // relationship with girlfriend, 1 to 5
+  partnerTime?: number; // time with girlfriend, index into TIME_TOGETHER
   friends?: number; // relationships with friends, 1 to 5
-  sawFriends?: boolean;
-  activities: string[]; // hobbies and activities, reusable tags
-  tags: string[]; // anything else that might matter (sick, travel, deadline)
+  friendsTime?: number; // time with friends, index into TIME_TOGETHER
+  activities: string[];
+  tags: string[];
   highPoint?: string;
   lowPoint?: string;
-  timeUse?: string; // pasted from the time use audit skill, e.g. "work 6.5h, social 2h"
   journal?: string;
-  updatedAt: string; // ISO timestamp
+
+  // Pasted the next morning from the time use audit skill
+  timeUse?: string;
+
+  // When each part was first written, and the last edit
+  morningAt?: string;
+  eveningAt?: string;
+  updatedAt: string;
 }
+
+/** Choices for time spent together, with the hours each one stands for. */
+export const TIME_TOGETHER = [
+  { label: "None", hours: 0 },
+  { label: "Under an hour", hours: 0.5 },
+  { label: "1 to 3 hours", hours: 2 },
+  { label: "3 to 6 hours", hours: 4.5 },
+  { label: "Most of the day", hours: 8 },
+];
 
 /** A big change in life. Events split the timeline into life stages. */
 export interface LifeEvent {
@@ -33,6 +62,8 @@ export interface LifeEvent {
   endDate?: string; // optional, for things that end (a trip, an illness)
   title: string;
   category: EventCategory;
+  size?: number; // 1 to 4, how big it felt (see EVENT_SIZES)
+  feel?: "good" | "mixed" | "hard";
   notes?: string;
 }
 
@@ -47,7 +78,21 @@ export const EVENT_CATEGORIES = [
 ] as const;
 export type EventCategory = (typeof EVENT_CATEGORIES)[number];
 
-/** The optional monthly check-in, made of three standard questionnaires. */
+/** How big an event felt, with change units in the spirit of Holmes and Rahe (1967). */
+export const EVENT_SIZES = [
+  { value: 1, label: "Small", text: "Noticeable, but life went on much as before.", units: 25 },
+  { value: 2, label: "Moderate", text: "It changed parts of my routine or how I felt for a while.", units: 50 },
+  { value: 3, label: "Big", text: "It changed my daily life in a clear way.", units: 75 },
+  { value: 4, label: "Life-changing", text: "It turned things upside down.", units: 100 },
+];
+
+export const EVENT_FEELS = [
+  { value: "good", label: "Mostly good" },
+  { value: "mixed", label: "Mixed" },
+  { value: "hard", label: "Mostly hard" },
+] as const;
+
+/** The monthly check-in, made of three standard questionnaires. */
 export interface CheckIn {
   date: string; // YYYY-MM-DD
   swls?: number[]; // Satisfaction With Life Scale, 5 items, 1 to 7
@@ -76,7 +121,7 @@ export function emptyLog(): BeigeLog {
   };
 }
 
-/** Reads a file's text and checks that it is a Beige Log. Fills in missing lists. */
+/** Reads a file's text and checks that it is a Beige Log. Upgrades older files. */
 export function parseLog(text: string): BeigeLog {
   let raw: unknown;
   try {
@@ -95,13 +140,22 @@ export function parseLog(text: string): BeigeLog {
     format: FILE_FORMAT,
     version: FILE_VERSION,
     createdAt: log.createdAt ?? new Date().toISOString(),
-    entries: (log.entries ?? []).map((e) => ({ ...e, activities: e.activities ?? [], tags: e.tags ?? [] })),
+    entries: (log.entries ?? []).map(upgradeEntry),
     events: log.events ?? [],
     checkins: log.checkins ?? [],
   };
 }
 
-/** Serialises with stable ordering so the file diffs nicely and stays small. */
+function upgradeEntry(e: DayEntry & { sawFriends?: boolean; moodVsUsual?: number }): DayEntry {
+  const { sawFriends, moodVsUsual: _dropped, ...rest } = e;
+  const out: DayEntry = { ...rest, activities: e.activities ?? [], tags: e.tags ?? [] };
+  // Version 1 had a yes or no for seeing friends.
+  if (out.friendsTime === undefined && sawFriends !== undefined) out.friendsTime = sawFriends ? 2 : 0;
+  if (!out.eveningAt && out.mood !== undefined) out.eveningAt = e.updatedAt;
+  return out;
+}
+
+/** Serialises with stable ordering so the file stays tidy and small. */
 export function serialiseLog(log: BeigeLog): string {
   const sorted: BeigeLog = {
     ...log,
@@ -123,14 +177,82 @@ export function newId(): string {
   return Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
 }
 
-/** Numeric fields that the statistics and insights work with. */
-export const NUMERIC_FACTORS = [
-  { key: "sleepHours", label: "Sleep hours" },
-  { key: "sleepQuality", label: "Sleep quality" },
-  { key: "energy", label: "Energy" },
-  { key: "stress", label: "Stress" },
-  { key: "workload", label: "Workload" },
-  { key: "partner", label: "Relationship with girlfriend" },
-  { key: "friends", label: "Relationships with friends" },
-] as const;
-export type FactorKey = (typeof NUMERIC_FACTORS)[number]["key"];
+/** An entry with an evening mood, which is what most analyses need. */
+export type RatedEntry = DayEntry & { mood: number };
+export const isRated = (e: DayEntry): e is RatedEntry => typeof e.mood === "number";
+
+/** How many days after the date a part was first written (0 means the same day). */
+export function daysLate(date: string, writtenAt?: string): number | undefined {
+  if (!writtenAt) return undefined;
+  const written = todayISO(new Date(writtenAt));
+  return Math.round((Date.parse(written) - Date.parse(date)) / 86_400_000);
+}
+
+/** Evening parts written two or more days later are less reliable (Shiffman et al. 2008). */
+export const isLate = (e: DayEntry) => (daysLate(e.date, e.eveningAt) ?? 0) >= 2;
+
+/** Hours with your girlfriend: from the time use line when there is one, otherwise the rough choice. */
+export function partnerHours(e: DayEntry): number | undefined {
+  const t = parseTimeUse(e.timeUse);
+  if (t?.with.gf !== undefined) return t.with.gf;
+  if (t && t.withNone) return 0;
+  return e.partnerTime === undefined ? undefined : TIME_TOGETHER[e.partnerTime]?.hours;
+}
+
+export function friendsHours(e: DayEntry): number | undefined {
+  const t = parseTimeUse(e.timeUse);
+  if (t?.with.friends !== undefined) return t.with.friends;
+  if (t && t.withNone) return 0;
+  return e.friendsTime === undefined ? undefined : TIME_TOGETHER[e.friendsTime]?.hours;
+}
+
+/** Minutes of exercise, read from the time use line ("exercise", or "body" until the skill splits it out). */
+export function exerciseMinutes(e: DayEntry): number | undefined {
+  const t = parseTimeUse(e.timeUse);
+  if (!t) return undefined;
+  const h = t.categories.exercise ?? t.categories.body ?? 0;
+  return Math.round(h * 60);
+}
+
+/** A number the statistics can work with, read from an entry. */
+export interface Factor {
+  key: string;
+  label: string;
+  get: (e: DayEntry) => number | undefined;
+  higherIsBetter?: boolean;
+}
+
+const field = (key: keyof DayEntry) => (e: DayEntry) => (typeof e[key] === "number" ? (e[key] as number) : undefined);
+
+export const FACTORS: Factor[] = [
+  { key: "sleepHours", label: "Sleep hours", get: field("sleepHours") },
+  { key: "sleepQuality", label: "Sleep quality", get: field("sleepQuality") },
+  { key: "morningMood", label: "Mood on waking", get: field("morningMood") },
+  { key: "energy", label: "Energy", get: field("energy") },
+  { key: "stress", label: "Stress", get: field("stress") },
+  { key: "present", label: "Being present", get: field("present") },
+  { key: "rushed", label: "Feeling rushed", get: field("rushed") },
+  { key: "workload", label: "Workload", get: field("workload") },
+  { key: "partner", label: "Relationship with girlfriend", get: field("partner") },
+  { key: "partnerHours", label: "Time with girlfriend", get: partnerHours },
+  { key: "friends", label: "Relationships with friends", get: field("friends") },
+  { key: "friendsHours", label: "Time with friends", get: friendsHours },
+  { key: "exercise", label: "Exercise minutes", get: exerciseMinutes },
+];
+
+/** Factors from the time use lines (hours per category), added when present. */
+export function timeUseFactors(entries: DayEntry[]): Factor[] {
+  const keys = new Set<string>();
+  for (const e of entries) {
+    const t = parseTimeUse(e.timeUse);
+    if (t) for (const k of Object.keys(t.categories)) keys.add(k);
+  }
+  keys.delete("body");
+  keys.delete("sleep"); // already logged as sleep hours
+  keys.delete("exercise");
+  return [...keys].sort().map((k) => ({
+    key: "tu:" + k,
+    label: `Hours of ${k}`,
+    get: (e: DayEntry) => parseTimeUse(e.timeUse)?.categories[k] ?? (parseTimeUse(e.timeUse) ? 0 : undefined),
+  }));
+}

@@ -1,6 +1,6 @@
 // Small, dependency free statistics helpers. Everything runs locally.
 
-import { BeigeLog, DayEntry, LifeEvent } from "./model";
+import { BeigeLog, DayEntry, LifeEvent, RatedEntry, isRated } from "./model";
 
 export function mean(xs: number[]): number {
   return xs.reduce((s, x) => s + x, 0) / xs.length;
@@ -98,27 +98,31 @@ export function addDays(d: string, n: number): string {
   return numToDate(dateToNum(d) + n);
 }
 
-/** Mean of the values in a centred-left window of `days` calendar days ending on each date. */
-export function rollingMean(entries: DayEntry[], days = 7, minPoints = 3): { date: string; value: number }[] {
+/**
+ * 7 day average mood for each logged day, using only days that were logged.
+ * A missing day starts a new segment, so the chart shows gaps instead of
+ * smoothing over them (skipped days are often bad days).
+ */
+export function rollingMean(entries: RatedEntry[], days = 7, minPoints = 3): { date: string; value: number; segment: number }[] {
   const sorted = [...entries].sort((a, b) => a.date.localeCompare(b.date));
-  const out: { date: string; value: number }[] = [];
-  let start = 0;
-  let sum = 0;
+  const out: { date: string; value: number; segment: number }[] = [];
+  let segment = 0;
   for (let i = 0; i < sorted.length; i++) {
-    sum += sorted[i].mood;
+    if (i > 0 && dateToNum(sorted[i].date) - dateToNum(sorted[i - 1].date) > 1) segment++;
     const cur = dateToNum(sorted[i].date);
-    while (dateToNum(sorted[start].date) <= cur - days) {
-      sum -= sorted[start].mood;
-      start++;
-    }
-    const count = i - start + 1;
-    if (count >= minPoints) out.push({ date: sorted[i].date, value: sum / count });
+    const win = sorted.filter((e, j) => j <= i && dateToNum(e.date) > cur - days);
+    if (win.length >= minPoints) out.push({ date: sorted[i].date, value: mean(win.map((e) => e.mood)), segment });
   }
   return out;
 }
 
 export function sortedEntries(log: BeigeLog): DayEntry[] {
   return [...log.entries].sort((a, b) => a.date.localeCompare(b.date));
+}
+
+/** Entries with an evening mood, oldest first. */
+export function ratedEntries(log: BeigeLog): RatedEntry[] {
+  return sortedEntries(log).filter(isRated);
 }
 
 /** Life stages: the stretches of time between events that have no end date. */
@@ -162,4 +166,99 @@ export function welch(a: number[], b: number[]): { diff: number; p: number } | u
   const t = Math.abs(diff) / Math.sqrt(va + vb);
   const df = (va + vb) ** 2 / ((va * va) / (a.length - 1) + (vb * vb) / (b.length - 1));
   return { diff, p: 2 * (1 - studentTCdf(t, df)) };
+}
+
+/** Mood dynamics (Kuppens et al. 2010; Houben et al. 2015). */
+export interface Dynamics {
+  n: number; // days
+  pairs: number; // pairs of consecutive days
+  mean: number;
+  sd: number; // variability
+  jump?: number; // average size of the change from one day to the next
+  inertia?: number; // lag-1 autocorrelation: how much mood carries over
+}
+
+export function dynamicsOf(entries: RatedEntry[]): Dynamics | undefined {
+  if (entries.length < 2) return undefined;
+  const moods = entries.map((e) => e.mood);
+  const byDate = new Map(entries.map((e) => [e.date, e.mood]));
+  const x: number[] = [], y: number[] = [];
+  for (const e of entries) {
+    const next = byDate.get(addDays(e.date, 1));
+    if (next !== undefined) { x.push(e.mood); y.push(next); }
+  }
+  return {
+    n: entries.length,
+    pairs: x.length,
+    mean: mean(moods),
+    sd: sd(moods),
+    jump: x.length >= 5 ? mean(x.map((v, i) => Math.abs(y[i] - v))) : undefined,
+    inertia: x.length >= 10 ? pearson(x, y) : undefined,
+  };
+}
+
+/** Rolling 28 day dynamics, one window per week, for the early warning check. */
+export function rollingDynamics(entries: RatedEntry[], windowDays = 28, stepDays = 7): { end: string; d: Dynamics }[] {
+  if (entries.length === 0) return [];
+  const out: { end: string; d: Dynamics }[] = [];
+  const first = entries[0].date, last = entries[entries.length - 1].date;
+  for (let end = last; end >= addDays(first, windowDays - 1); end = addDays(end, -stepDays)) {
+    const start = addDays(end, -windowDays + 1);
+    const win = entries.filter((e) => e.date >= start && e.date <= end);
+    const d = win.length >= 18 ? dynamicsOf(win) : undefined;
+    if (d && d.inertia !== undefined) out.unshift({ end, d });
+  }
+  return out;
+}
+
+/**
+ * Difference in mood between days with and without something, compared within
+ * weekdays and within weekends separately, so that things that mostly happen on
+ * weekends (like travel) are not credited with the usual weekend lift.
+ */
+export function stratifiedDiff(withIt: RatedEntry[], without: RatedEntry[]): { diff: number; raw: number; p: number } | undefined {
+  const weekend = (e: DayEntry) => { const d = new Date(e.date + "T12:00:00").getDay(); return d === 0 || d === 6; };
+  const raw = welch(withIt.map((e) => e.mood), without.map((e) => e.mood));
+  if (!raw) return undefined;
+  let num = 0, den = 0;
+  for (const w of [true, false]) {
+    const a = withIt.filter((e) => weekend(e) === w).map((e) => e.mood);
+    const b = without.filter((e) => weekend(e) === w).map((e) => e.mood);
+    if (a.length >= 3 && b.length >= 3) { num += (mean(a) - mean(b)) * a.length; den += a.length; }
+  }
+  if (den < withIt.length * 0.6) return { diff: raw.diff, raw: raw.diff, p: raw.p };
+  return { diff: num / den, raw: raw.diff, p: raw.p };
+}
+
+/**
+ * Mood in the weeks after an event, relative to the 30 days before it
+ * (Luhmann et al. 2012). Weeks with fewer than 3 logged days are left as gaps.
+ */
+export function recoveryCurve(entries: RatedEntry[], date: string, weeks = 12): { baseline: number; baseDays: number; points: { week: number; diff: number | null; days: number }[] } | undefined {
+  const before = entries.filter((e) => e.date < date && e.date >= addDays(date, -30));
+  if (before.length < 10) return undefined;
+  const baseline = mean(before.map((e) => e.mood));
+  const points = [];
+  for (let w = 0; w <= weeks; w++) {
+    const from = addDays(date, w * 7), to = addDays(date, w * 7 + 6);
+    const days = entries.filter((e) => e.date >= from && e.date <= to);
+    points.push({ week: w, diff: days.length >= 3 ? mean(days.map((e) => e.mood)) - baseline : null, days: days.length });
+  }
+  return { baseline, baseDays: before.length, points };
+}
+
+/** Life change units in the 12 months up to each month end (Holmes and Rahe 1967). */
+export function changeLoad(events: LifeEvent[], unitsOf: (e: LifeEvent) => number, from: string, to: string): { date: string; load: number }[] {
+  const out: { date: string; load: number }[] = [];
+  let y = +from.slice(0, 4), m = +from.slice(5, 7);
+  for (;;) {
+    const end = new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10); // last day of month
+    const d = end > to ? to : end;
+    const load = events.filter((e) => e.date <= d && e.date > addDays(d, -365)).reduce((s, e) => s + unitsOf(e), 0);
+    out.push({ date: d, load });
+    if (end >= to) break;
+    m++;
+    if (m > 12) { m = 1; y++; }
+  }
+  return out;
 }

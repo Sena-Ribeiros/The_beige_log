@@ -41,40 +41,6 @@ export function toast(message: string, kind: "ok" | "error" = "ok") {
   toastTimer = window.setTimeout(() => el!.classList.remove("show"), kind === "error" ? 6000 : 2200);
 }
 
-/** A row of numbered buttons, like 1 to 10, acting as a single choice. */
-export function scale(opts: {
-  name: string;
-  min: number;
-  max: number;
-  value?: number;
-  lowLabel?: string;
-  highLabel?: string;
-  format?: (v: number) => string;
-  onChange: (v: number | undefined) => void;
-}): HTMLElement {
-  const wrap = h("div", { class: "scale", role: "radiogroup", "aria-label": opts.name });
-  const buttons: HTMLButtonElement[] = [];
-  let current = opts.value;
-  const paint = () => buttons.forEach((b) => b.classList.toggle("on", Number(b.dataset.v) === current));
-  for (let v = opts.min; v <= opts.max; v++) {
-    const b = h("button", {
-      type: "button",
-      role: "radio",
-      "data-v": v,
-      onclick: () => {
-        current = current === v ? undefined : v; // click again to clear
-        paint();
-        opts.onChange(current);
-      },
-    }, opts.format ? opts.format(v) : String(v));
-    buttons.push(b);
-    wrap.append(b);
-  }
-  paint();
-  if (!opts.lowLabel && !opts.highLabel) return wrap;
-  return h("div", { class: "scale-wrap" }, wrap, h("div", { class: "scale-ends" }, h("span", {}, opts.lowLabel ?? ""), h("span", {}, opts.highLabel ?? "")));
-}
-
 /** A field for reusable tags, with suggestions from tags used before. */
 export function tagInput(opts: { value: string[]; known: string[]; placeholder: string; onChange: (v: string[]) => void }): HTMLElement {
   const tags = [...opts.value];
@@ -106,4 +72,52 @@ export function tagInput(opts: { value: string[]; known: string[]; placeholder: 
   render();
   wrap.append(list, input, sugg);
   return wrap;
+}
+
+/**
+ * A rating made of words instead of numbers. The sentence under the buttons
+ * describes the hovered or chosen option, so you can match it to how the day felt.
+ */
+export function choice(opts: {
+  name: string;
+  options: { value: number; label: string; text?: string }[];
+  value?: number;
+  onChange: (v: number | undefined) => void;
+}): HTMLElement {
+  let current = opts.value;
+  const row = h("div", { class: "choice", role: "radiogroup", "aria-label": opts.name });
+  const desc = h("p", { class: "choice-text" });
+  const describe = (v: number | undefined, hover = false) => {
+    const o = opts.options.find((x) => x.value === v);
+    desc.textContent = o?.text ?? (hover ? "" : " ");
+    desc.classList.toggle("hover", hover);
+  };
+  const buttons = opts.options.map((o) => {
+    const b = h("button", {
+      type: "button",
+      role: "radio",
+      title: o.text ?? "",
+      onclick: () => {
+        current = current === o.value ? undefined : o.value; // click again to clear
+        paint();
+        opts.onChange(current);
+      },
+    }, o.label);
+    b.addEventListener("mouseenter", () => describe(o.value, true));
+    b.addEventListener("mouseleave", () => describe(current));
+    b.addEventListener("focus", () => describe(o.value, true));
+    b.addEventListener("blur", () => describe(current));
+    return b;
+  });
+  const paint = () => {
+    buttons.forEach((b, i) => {
+      const on = opts.options[i].value === current;
+      b.classList.toggle("on", on);
+      b.setAttribute("aria-checked", String(on));
+    });
+    describe(current);
+  };
+  row.append(...buttons);
+  paint();
+  return h("div", { class: "choice-wrap" }, row, opts.options.some((o) => o.text) ? desc : null);
 }

@@ -1,7 +1,23 @@
 import type { App } from "../main";
 import { CheckIn, todayISO } from "../model";
 import { GAD7, PHQ9, QUESTIONNAIRES, Questionnaire, SWLS, band, score } from "../questionnaires";
+import { lineChart } from "../charts";
+import { dateToNum } from "../stats";
 import { h, prettyDate, toast } from "../ui";
+
+/** Crisis resources. Shown at once whenever PHQ-9 item 9 is above "not at all". */
+export function crisisBox(): HTMLElement {
+  return h("div", { class: "crisis", role: "alert" },
+    h("strong", {}, "You mentioned thoughts of being better off dead or of hurting yourself."),
+    h("p", {}, "You don't have to carry this alone. Please reach out today to someone you trust, or to one of these free lines:"),
+    h("ul", {},
+      h("li", {}, h("strong", {}, "Spain: 024"), ", suicide prevention line, free and open 24 hours."),
+      h("li", {}, h("strong", {}, "Portugal: 1411"), ", national suicide prevention and psychological support line, open 24 hours."),
+      h("li", {}, h("strong", {}, "Emergency anywhere in Europe: 112"), "."),
+    ),
+    h("p", {}, "If you are in danger right now, call 112."),
+  );
+}
 
 export function checkinView(page: HTMLElement, app: App) {
   const answers: Record<string, (number | undefined)[]> = {
@@ -11,31 +27,35 @@ export function checkinView(page: HTMLElement, app: App) {
   };
   const date = h("input", { type: "date", value: todayISO(), max: todayISO() });
   const note = h("textarea", { rows: 2, placeholder: "Optional: how has this month been?" });
-  const safety = h("div", { class: "notice warm", hidden: true },
-    h("strong", {}, "You mentioned thoughts of being better off dead or of hurting yourself. "),
-    "You don't have to carry that alone. Please talk to someone you trust, or reach out to a doctor or a crisis line today. In Spain you can call 024, in Portugal SNS 24 on 808 24 24 24, and anywhere in the EU 112 in an emergency.");
+  const safety = h("div", { hidden: true }, crisisBox());
 
   const block = (q: Questionnaire) => {
     const total = h("span", { class: "score" }, "");
     const update = () => {
       const s = score(answers[q.key] as number[]);
       total.textContent = s === undefined ? `${answers[q.key].filter((a) => a !== undefined).length} of ${q.items.length} answered` : `Score ${s}: ${band(q, s)}`;
-      if (q.key === "phq9") safety.hidden = !((answers.phq9[8] ?? 0) > 0);
     };
-    const items = q.items.map((text, i) => h("div", { class: "q-item" },
-      h("p", {}, `${i + 1}. ${text}`),
-      h("div", { class: "q-options", role: "radiogroup", "aria-label": text },
-        ...q.options.map((o) => {
-          const b = h("button", { type: "button", "data-v": o.value, onclick: () => {
-            answers[q.key][i] = o.value;
-            b.parentElement!.querySelectorAll("button").forEach((x) => x.classList.toggle("on", x === b));
-            update();
-          } }, o.label);
-          return b;
-        })),
-    ));
+    const items = q.items.flatMap((text, i) => {
+      const item = h("div", { class: "q-item" },
+        h("p", {}, `${i + 1}. ${text}`),
+        h("div", { class: "q-options", role: "radiogroup", "aria-label": text },
+          ...q.options.map((o) => {
+            const b = h("button", { type: "button", onclick: () => {
+              answers[q.key][i] = o.value;
+              b.parentElement!.querySelectorAll("button").forEach((x) => x.classList.toggle("on", x === b));
+              update();
+              if (q.key === "phq9" && i === 8) {
+                safety.hidden = !(o.value > 0);
+                if (o.value > 0) safety.scrollIntoView({ behavior: "smooth", block: "nearest" });
+              }
+            } }, o.label);
+            return b;
+          })),
+      );
+      return q.key === "phq9" && i === 8 ? [item, safety] : [item];
+    });
     update();
-    return h("details", { class: "card q", open: q.key === "swls" },
+    return h("details", { class: "card q", open: true },
       h("summary", {}, h("h2", {}, q.title), total),
       h("p", { class: "muted" }, q.intro),
       ...items,
@@ -59,16 +79,27 @@ export function checkinView(page: HTMLElement, app: App) {
   };
 
   const history = [...app.log.checkins].sort((a, b) => b.date.localeCompare(a.date));
+  const latest = history[0];
   const cell = (q: Questionnaire, c: CheckIn) => {
     const s = score(c[q.key]);
     return h("td", {}, s === undefined ? "" : h("span", {}, String(s), h("span", { class: "muted" }, " " + band(q, s))));
   };
 
+  // Scores over time, one small chart per questionnaire because the scales differ.
+  const charts = h("div", { class: "multiples" });
+  const chartDefs: { q: Questionnaire; min: number; max: number; refs: { y: number; label: string }[] }[] = [
+    { q: SWLS, min: 5, max: 35, refs: [{ y: 20, label: "neutral" }] },
+    { q: PHQ9, min: 0, max: 27, refs: [{ y: 10, label: "moderate" }] },
+    { q: GAD7, min: 0, max: 21, refs: [{ y: 10, label: "moderate" }] },
+  ];
+
   page.append(
     h("h1", {}, "Monthly check-in"),
+    latest?.phq9 && latest.phq9[8] > 0 ? h("div", {}, h("p", { class: "muted" }, `In your last check-in (${prettyDate(latest.date)}) you mentioned thoughts of self-harm.`), crisisBox()) : "",
     h("p", { class: "lede" }, "Three short, well studied questionnaires. Doing them once a month gives your daily scores a steady reference point. Each one is optional."),
+    history.length > 1 ? h("section", { class: "card" }, h("h2", {}, "Your scores over time"), charts) : "",
     h("div", { class: "field inline" }, h("label", {}, "Date"), date),
-    block(SWLS), block(PHQ9), safety, block(GAD7),
+    block(SWLS), block(PHQ9), block(GAD7),
     h("section", { class: "card" }, h("h2", {}, "Notes"), note),
     h("div", { class: "save-bar" }, h("div", { class: "spacer" }), h("button", { class: "primary", onclick: submit }, "Save check-in")),
     history.length > 0 ? h("section", { class: "card" },
@@ -79,4 +110,17 @@ export function checkinView(page: HTMLElement, app: App) {
       ),
     ) : "",
   );
+
+  if (history.length > 1) {
+    const asc = [...history].reverse();
+    for (const d of chartDefs) {
+      const box = h("div", { class: "chart" });
+      charts.append(h("div", {}, h("h3", {}, d.q.title), box));
+      const pts = asc.flatMap((c) => {
+        const s = score(c[d.q.key]);
+        return s === undefined ? [] : [{ x: dateToNum(c.date), y: s, tip: `<strong>${prettyDate(c.date)}</strong><br>${s}: ${band(d.q, s)}` }];
+      });
+      requestAnimationFrame(() => lineChart(box, pts, { yMin: d.min, yMax: d.max, xIsDate: true, refs: d.refs, ariaLabel: d.q.title + " over time", dots: true, height: 150, yTicks: [d.min, d.max] }));
+    }
+  }
 }

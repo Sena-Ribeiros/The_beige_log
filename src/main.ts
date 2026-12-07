@@ -7,6 +7,7 @@ import { journalView } from "./views/journal";
 import { insightsView } from "./views/insights";
 import { eventsView } from "./views/events";
 import { checkinView } from "./views/checkin";
+import { calendarView } from "./views/calendar";
 
 export interface App {
   log: BeigeLog;
@@ -15,10 +16,11 @@ export interface App {
   go: (tab: Tab, arg?: string) => void;
 }
 
-export type Tab = "today" | "journal" | "insights" | "events" | "checkin";
+export type Tab = "today" | "journal" | "calendar" | "insights" | "events" | "checkin";
 const TABS: { id: Tab; label: string }[] = [
   { id: "today", label: "Today" },
   { id: "journal", label: "Journal" },
+  { id: "calendar", label: "Calendar" },
   { id: "insights", label: "Insights" },
   { id: "events", label: "Life events" },
   { id: "checkin", label: "Monthly check-in" },
@@ -98,12 +100,12 @@ function render(tab: Tab, arg?: string) {
   );
   const body = h("main", { class: "page" });
   root.replaceChildren(header, body);
-  const views = { today: todayView, journal: journalView, insights: insightsView, events: eventsView, checkin: checkinView };
+  const views = { today: todayView, journal: journalView, calendar: calendarView, insights: insightsView, events: eventsView, checkin: checkinView };
   views[tab](body, a, arg);
   window.scrollTo(0, 0);
 }
 
-// Keyboard: Ctrl+1..5 switches tabs.
+// Keyboard: Ctrl+1..6 switches tabs.
 window.addEventListener("keydown", (e) => {
   if (!app || !(e.ctrlKey || e.metaKey)) return;
   const i = Number(e.key) - 1;

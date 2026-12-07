@@ -22,11 +22,15 @@ Every push to `main` builds a fresh installer automatically.
 
 ## What it does
 
-- **Today**: a two minute daily entry. Mood (1 to 10), mood compared with your usual (-2 to +2), energy, stress, sleep hours and quality, workload, relationships with your girlfriend and friends, whether you saw friends, activities, high and low points, other tags, a time use summary, and a free journal.
-- **Journal**: every day you logged, searchable and filterable by life stage.
-- **Insights**: mood over time with a 7 day average, life stages and periods; automatic findings in plain language (which factors go with better or worse days, next day effects, sleep thresholds, activities and tags, weekdays, how much mood carries over, and changes between life stages); charts for each.
-- **Life events**: big changes that split your timeline into life stages. Events with an end date (a trip, an illness) are shown as periods. The app also suggests events from sentences in your journal that sound like big changes.
-- **Monthly check-in**: life satisfaction (SWLS), low mood (PHQ-9) and anxiety (GAD-7), with history.
+- **Today** has two parts. In the **morning**: how you woke up, last night's sleep, and yesterday's time use line from the time use audit skill (saved on the day it describes). Saving the morning shows a **thought for the day**: a short research finding with its reference, picked at random without repeats and saved with that day. In the **evening**: overall mood, energy, stress, how present you were, how rushed you felt, workload, how things felt with your girlfriend and friends and how much time you spent with them, activities, high and low points, tags and a free journal.
+- Ratings use **words and example sentences** instead of numbers, so you match a description rather than shift a scale. Numbers are only stored behind the scenes.
+- Exercise minutes and time with your girlfriend and friends are read from the time use line when there is one.
+- The app records **when each part was written**. Parts written two or more days later are marked, and the Insights page can leave them out.
+- **Journal**: every day, searchable and filterable by life stage.
+- **Calendar**: a year of days, each coloured by mood, with life events marked. Click a day to open it.
+- **Insights**: mood over time with gaps where days were not logged; findings the app works out itself, each with the number of days behind it (at least 30 for correlations and 10 with and without for tags, with weekdays and weekends compared separately); same day and next day effects of every factor; morning to evening changes; a mood and energy chart with four quadrants; mood dynamics (variability, day to day jumps and inertia) per month and per life stage, with a gently worded flag when inertia and variability rise together for weeks; tags, life stages, weekdays and thoughts of the day.
+- **Life events**: big changes that split the timeline into life stages, rated by how big they felt and whether they felt good or hard, with a rolling 12 month change load and a recovery curve for the weeks after each event.
+- **Monthly check-in**: life satisfaction (SWLS), low mood (PHQ-9) and anxiety (GAD-7), with charts over time. If PHQ-9 question 9 is answered above "not at all", crisis lines appear at once.
 
 ## Developing
 

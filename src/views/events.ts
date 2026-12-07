@@ -1,15 +1,23 @@
 import type { App } from "../main";
-import { EVENT_CATEGORIES, EventCategory, LifeEvent, newId, todayISO } from "../model";
+import { EVENT_CATEGORIES, EVENT_FEELS, EVENT_SIZES, EventCategory, LifeEvent, isRated, newId, todayISO } from "../model";
+import { lineChart } from "../charts";
+import { changeLoad, dateToNum, recoveryCurve, sortedEntries } from "../stats";
 import { dismiss, suggestEvents } from "../suggestions";
-import { h, prettyDate, toast } from "../ui";
+import { choice, h, prettyDate, toast } from "../ui";
+
+const unitsOf = (e: LifeEvent) => EVENT_SIZES.find((s) => s.value === (e.size ?? 2))!.units;
 
 export function eventsView(page: HTMLElement, app: App) {
   const formSlot = h("div");
   const list = h("div", { class: "events" });
   const suggest = h("div");
+  const loadBox = h("div");
+  const rated = sortedEntries(app.log).filter(isRated);
 
   const form = (ev?: Partial<LifeEvent>) => {
     const editing = !!ev?.id;
+    let size = ev?.size;
+    let feel = ev?.feel;
     const date = h("input", { type: "date", value: ev?.date ?? todayISO(), required: true });
     const hasEnd = h("input", { type: "checkbox", id: "has-end" });
     hasEnd.checked = !!ev?.endDate;
@@ -19,6 +27,7 @@ export function eventsView(page: HTMLElement, app: App) {
     const cat = h("select", {}, ...EVENT_CATEGORIES.map((c) => h("option", { value: c, selected: c === (ev?.category ?? "Other") }, c)));
     const notes = h("textarea", { rows: 2, placeholder: "Optional notes" });
     notes.value = ev?.notes ?? "";
+    const feels = EVENT_FEELS.map((f, i) => ({ value: i, label: f.label }));
 
     const submit = async (e: Event) => {
       e.preventDefault();
@@ -30,6 +39,7 @@ export function eventsView(page: HTMLElement, app: App) {
         endDate: hasEnd.checked && end.value ? end.value : undefined,
         title: title.value.trim(),
         category: cat.value as EventCategory,
+        size, feel,
         notes: notes.value.trim() || undefined,
       };
       app.log.events = app.log.events.filter((x) => x.id !== item.id).concat(item);
@@ -45,6 +55,10 @@ export function eventsView(page: HTMLElement, app: App) {
         h("div", { class: "field" }, h("label", {}, "Category"), cat),
       ),
       h("div", { class: "field" }, h("label", {}, "What happened"), title),
+      h("div", { class: "field" }, h("label", {}, "How big did it feel?"),
+        choice({ name: "How big it felt", options: EVENT_SIZES, value: size, onChange: (v) => { size = v; } })),
+      h("div", { class: "field" }, h("label", {}, "How did it feel overall?"),
+        choice({ name: "How it felt", options: feels, value: feel ? EVENT_FEELS.findIndex((f) => f.value === feel) : undefined, onChange: (v) => { feel = v === undefined ? undefined : EVENT_FEELS[v].value; } })),
       h("div", { class: "field" },
         h("label", { class: "check" }, hasEnd, " It has an end date (a trip, an illness, a project)"),
         end,
@@ -52,7 +66,7 @@ export function eventsView(page: HTMLElement, app: App) {
       ),
       h("div", { class: "field" }, h("label", {}, "Notes"), notes),
       h("div", { class: "row-end" },
-        editing && h("button", { type: "button", onclick: () => form() }, "Cancel"),
+        editing ? h("button", { type: "button", onclick: () => form() }, "Cancel") : null,
         h("button", { class: "primary", type: "submit" }, editing ? "Save event" : "Add event"),
       ),
     ));
@@ -60,25 +74,61 @@ export function eventsView(page: HTMLElement, app: App) {
 
   const draw = () => {
     const events = [...app.log.events].sort((a, b) => b.date.localeCompare(a.date));
+
+    // Change load over the 12 months before each month.
+    loadBox.replaceChildren();
+    if (events.length) {
+      const first = [rated[0]?.date, events[events.length - 1].date].filter((d): d is string => !!d).sort()[0];
+      const series = changeLoad(app.log.events, unitsOf, first, todayISO());
+      const now = series[series.length - 1].load;
+      const top = Math.max(100, ...series.map((p) => p.load));
+      const box = h("div", { class: "chart" });
+      loadBox.append(h("section", { class: "card" },
+        h("h2", {}, "Change load"),
+        h("p", { class: "muted" }, `How much change you have lived through in the 12 months before each point, adding up how big each event felt (small 25, moderate 50, big 75, life-changing 100). Even welcome changes ask for adjustment (Holmes & Rahe 1967). Right now: ${now} units.`),
+        box));
+      requestAnimationFrame(() => lineChart(box, series.map((p) => ({ x: dateToNum(p.date), y: p.load, tip: `<strong>${prettyDate(p.date)}</strong><br>${p.load} units in the 12 months before` })), {
+        yMin: 0, yMax: top, xIsDate: true, ariaLabel: "Change load over time", area: true, height: 180, yTicks: [0, top],
+      }));
+    }
+
     list.replaceChildren(
       events.length === 0 ? h("p", { class: "empty" }, "No life events yet. Add the big changes, like a new job, a move or a breakup, to split your charts into life stages.") : "",
-      ...events.map((e) => h("div", { class: "event" },
-        h("div", { class: "event-date" }, prettyDate(e.date), e.endDate && h("span", { class: "muted" }, " to " + prettyDate(e.endDate))),
-        h("div", { class: "event-body" },
-          h("strong", {}, e.title),
-          h("span", { class: "tag small" }, e.endDate ? "Period" : "New stage"),
-          h("span", { class: "muted" }, " " + e.category),
-          e.notes && h("p", { class: "muted" }, e.notes)),
-        h("div", { class: "event-actions" },
-          h("button", { class: "small", onclick: () => { form(e); window.scrollTo(0, 0); } }, "Edit"),
-          h("button", { class: "small danger quiet", onclick: async () => {
-            if (!window.confirm(`Delete "${e.title}"?`)) return;
-            app.log.events = app.log.events.filter((x) => x.id !== e.id);
-            await app.persist();
-            draw();
-          } }, "Delete"),
-        ),
-      )),
+      ...events.map((e) => {
+        const size = EVENT_SIZES.find((s) => s.value === e.size);
+        const feel = EVENT_FEELS.find((f) => f.value === e.feel);
+        const rec = recoveryCurve(rated, e.date);
+        const recBox = h("div", { class: "chart recovery" });
+        const details = rec ? h("details", { class: "recovery-wrap" },
+          h("summary", {}, "Mood in the 12 weeks after"),
+          h("p", { class: "fine" }, `Weekly average compared with the 30 days before (${rec.baseline.toFixed(1)}, from ${rec.baseDays} days). Above zero means better than before. Gaps are weeks with fewer than 3 logged days. People usually adapt to change over months, at different speeds for different events (Luhmann et al. 2012).`),
+          recBox) : null;
+        if (rec && details) {
+          details.addEventListener("toggle", () => lineChart(recBox, rec.points.map((p) => ({
+            x: p.week, y: p.diff,
+            tip: p.diff === null ? undefined : `<strong>Week ${p.week + 1}</strong><br>${p.diff >= 0 ? "+" : ""}${p.diff.toFixed(1)} compared with before<br><span class="tip-muted">${p.days} days logged</span>`,
+          })), { yMin: -3, yMax: 3, zero: 0, ariaLabel: `Mood after ${e.title}`, xLabel: (x) => `Week ${x + 1}`, yTicks: [-3, 0, 3], dots: true, height: 150 }));
+        }
+        return h("div", { class: "event" },
+          h("div", { class: "event-date" }, prettyDate(e.date), e.endDate ? h("span", { class: "muted" }, " to " + prettyDate(e.endDate)) : null),
+          h("div", { class: "event-body" },
+            h("strong", {}, e.title),
+            h("span", { class: "tag small" }, e.endDate ? "Period" : "New stage"),
+            h("span", { class: "muted" }, " " + [e.category, size?.label, feel?.label].filter(Boolean).join(" · ")),
+            e.notes ? h("p", { class: "muted" }, e.notes) : null,
+            details ?? (rated.some((x) => x.date < e.date) ? h("p", { class: "fine" }, "A recovery curve needs at least 10 logged days in the month before.") : null),
+          ),
+          h("div", { class: "event-actions" },
+            h("button", { class: "small", onclick: () => { form(e); window.scrollTo(0, 0); } }, "Edit"),
+            h("button", { class: "small danger quiet", onclick: async () => {
+              if (!window.confirm(`Delete "${e.title}"?`)) return;
+              app.log.events = app.log.events.filter((x) => x.id !== e.id);
+              await app.persist();
+              draw();
+            } }, "Delete"),
+          ),
+        );
+      }),
     );
 
     const sug = suggestEvents(app.log).slice(0, 8);
@@ -95,7 +145,7 @@ export function eventsView(page: HTMLElement, app: App) {
     ));
   };
 
-  page.append(h("h1", {}, "Life events"), formSlot, suggest, h("h2", { class: "section-title" }, "Timeline"), list);
+  page.append(h("h1", {}, "Life events"), formSlot, suggest, loadBox, h("h2", { class: "section-title" }, "Timeline"), list);
   form();
   draw();
 }
