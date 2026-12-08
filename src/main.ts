@@ -8,6 +8,7 @@ import { insightsView } from "./views/insights";
 import { eventsView } from "./views/events";
 import { checkinView } from "./views/checkin";
 import { calendarView } from "./views/calendar";
+import { weeksView } from "./views/weeks";
 import { settingsView } from "./views/settings";
 import { setExerciseCategory } from "./timeuse";
 
@@ -18,14 +19,15 @@ export interface App {
   go: (tab: Tab, arg?: string) => void;
 }
 
-export type Tab = "today" | "journal" | "calendar" | "insights" | "events" | "checkin" | "settings";
+export type Tab = "today" | "journal" | "weeks" | "calendar" | "insights" | "events" | "checkin" | "settings";
 const TABS: { id: Tab; label: string }[] = [
   { id: "today", label: "Today" },
   { id: "journal", label: "Journal" },
+  { id: "weeks", label: "Weeks" },
   { id: "calendar", label: "Calendar" },
   { id: "insights", label: "Insights" },
   { id: "events", label: "Life events" },
-  { id: "checkin", label: "Monthly check-in" },
+  { id: "checkin", label: "Check-in" },
 ];
 
 const root = document.getElementById("app")!;
@@ -105,12 +107,12 @@ function render(tab: Tab, arg?: string) {
   );
   const body = h("main", { class: "page" });
   root.replaceChildren(header, body);
-  const views = { today: todayView, journal: journalView, calendar: calendarView, insights: insightsView, events: eventsView, checkin: checkinView, settings: settingsView };
+  const views = { today: todayView, journal: journalView, weeks: weeksView, calendar: calendarView, insights: insightsView, events: eventsView, checkin: checkinView, settings: settingsView };
   views[tab](body, a, arg);
   window.scrollTo(0, 0);
 }
 
-// Keyboard: Ctrl+1..6 switches tabs.
+// Keyboard: Ctrl+1..7 switches tabs.
 window.addEventListener("keydown", (e) => {
   if (!app || !(e.ctrlKey || e.metaKey)) return;
   const i = Number(e.key) - 1;

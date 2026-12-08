@@ -96,10 +96,15 @@ export function demoLog(days = 300): BeigeLog {
     { date: addDays(start, 230), swls: [4, 5, 5, 5, 4], phq9: [1, 1, 1, 1, 1, 0, 1, 0, 0], gad7: [2, 1, 2, 1, 0, 1, 1] },
   );
   const lastMonday = (() => { let d = addDays(end, -7); while (new Date(d + "T12:00:00").getDay() !== 1) d = addDays(d, -1); return d; })();
-  log.reviews = [{
-    start: lastMonday, end: addDays(lastMonday, 6), title: "Full week",
-    text: "Made-up review for the demo.\n\nAbout 38 hours went to the PhD over the week, a little more than usual, and evenings were short. Sleep held at around 7 hours.",
-    updatedAt: new Date().toISOString(),
-  }];
+  const now = new Date().toISOString();
+  log.reviews = [];
+  for (const back of [0, 7]) {
+    const mon = addDays(lastMonday, -back);
+    log.reviews.push(
+      { start: mon, end: addDays(mon, 1), title: "Start of the week", text: "Made-up review for the demo.\n\nMonday and Tuesday went mostly to the PhD, about 14 hours, with a climbing session on Tuesday evening.", updatedAt: now },
+      { start: mon, end: addDays(mon, 4), title: "Work week", text: "Made-up review for the demo.\n\nAbout 31 hours of PhD work across five days. Wednesday was the longest day; Friday had the most free time.", updatedAt: now },
+      { start: mon, end: addDays(mon, 6), title: "Full week", text: "Made-up review for the demo.\n\nAbout 38 hours went to the PhD over the week, a little more than usual, and evenings were short. Sleep held at around 7 hours.", updatedAt: now },
+    );
+  }
   return log;
 }

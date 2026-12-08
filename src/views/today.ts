@@ -1,6 +1,6 @@
 import type { App } from "../main";
 import { ENERGY, FRIENDS, MOOD_DAY, MOOD_MORNING, PARTNER, PRESENT, RUSHED, SLEEP_QUALITY, STRESS, WORKLOAD } from "../anchors";
-import { DayEntry, TIME_TOGETHER, TimeUseReview, daysLate, exerciseMinutes, todayISO } from "../model";
+import { DayEntry, TIME_TOGETHER, daysLate, exerciseMinutes, todayISO } from "../model";
 import { addDays, dateToNum } from "../stats";
 import { pickThought, thoughtById } from "../thoughts";
 import { describeTimeUse, exerciseCategoryFor, parseTimeUse } from "../timeuse";
@@ -17,12 +17,6 @@ function knownTags(app: App, field: "activities" | "tags"): string[] {
 }
 
 const hasAny = (e: DayEntry, keys: (keyof DayEntry)[]) => keys.some((k) => e[k] !== undefined && e[k] !== "");
-
-/** Reviews shown on a day's page: those ending that day or the day before (they are written the day after). */
-export function reviewsFor(app: App, date: string): TimeUseReview[] {
-  const prev = addDays(date, -1);
-  return (app.log.reviews ?? []).filter((r) => r.end === date || r.end === prev);
-}
 
 export function lateNote(date: string, writtenAt: string | undefined, part: string): string | undefined {
   const d = daysLate(date, writtenAt);
@@ -106,9 +100,6 @@ export function todayView(page: HTMLElement, app: App, dateArg?: string) {
       draft.timeUseAnalysis ? h("details", { class: "analysis" }, h("summary", {}, "Time use analysis for this day"), h("div", { class: "analysis-text" }, draft.timeUseAnalysis)) : "",
       t ? h("details", { class: "analysis" }, h("summary", {}, "Replace with a new line"), input, preview) : h("div", {}, input, preview),
       check ? h("div", { class: "row-end" }, check) : "",
-      ...reviewsFor(app, date).map((r) => h("details", { class: "analysis review", open: true },
-        h("summary", {}, `${r.title} review, ${prettyDate(r.start)} to ${prettyDate(r.end)}`),
-        h("div", { class: "analysis-text" }, r.text))),
     );
   };
 
