@@ -1,5 +1,5 @@
 import type { App } from "../main";
-import { ENERGY, FRIENDS, MOOD_DAY, MOOD_MORNING, PARTNER, PRESENT, RUSHED, SLEEP_QUALITY, STRESS, WORKLOAD } from "../anchors";
+import { ENERGY, FAMILY, FRIENDS, MOOD_DAY, MOOD_MORNING, PARTNER, PRESENT, RUSHED, SLEEP_QUALITY, STRESS, WORKLOAD } from "../anchors";
 import { DayEntry, TIME_TOGETHER, daysLate, exerciseMinutes, todayISO } from "../model";
 import { addDays, dateToNum } from "../stats";
 import { pickThought, thoughtById } from "../thoughts";
@@ -8,7 +8,7 @@ import { choice, h, prettyDate, tagInput, toast } from "../ui";
 import { lastRead, syncTimeUse, timeUseFolder } from "../timeusefolder";
 
 const MORNING_KEYS: (keyof DayEntry)[] = ["morningMood", "sleepQuality"];
-const EVENING_KEYS: (keyof DayEntry)[] = ["mood", "energy", "stress", "present", "rushed", "workload", "partner", "partnerTime", "friends", "friendsTime", "highPoint", "lowPoint", "journal"];
+const EVENING_KEYS: (keyof DayEntry)[] = ["mood", "energy", "stress", "present", "rushed", "workload", "partner", "partnerTime", "friends", "friendsTime", "family", "familyTime", "highPoint", "lowPoint", "journal"];
 
 function knownTags(app: App, field: "activities" | "tags"): string[] {
   const counts = new Map<string, number>();
@@ -54,10 +54,21 @@ export function todayView(page: HTMLElement, app: App, dateArg?: string) {
   // Evening: time together, and what the time use line says about it.
   const timeOptions = TIME_TOGETHER.map((t, i) => ({ value: i, label: t.label }));
   const tu = parseTimeUse(draft.timeUse);
-  const fromTimeUse = (who: "gf" | "friends") =>
-    tu && (tu.with[who] !== undefined || tu.withNone)
-      ? h("p", { class: "hint block" }, `From your time use line: ${(tu.with[who] ?? 0).toFixed(1)} h. The analysis uses this number.`)
-      : null;
+  // Hints under each "Time with" question, redrawn when the time use changes.
+  const hints = new Map<string, HTMLElement>();
+  const drawHints = () => {
+    const t = parseTimeUse(draft.timeUse);
+    for (const [who, el] of hints) {
+      const listed = t && (t.with[who] !== undefined || t.withNone || Object.keys(t.with).length > 0);
+      el.textContent = listed ? `From your time audit: ${(t!.with[who] ?? 0).toFixed(1)} h. The analysis uses this number.` : "";
+      el.hidden = !listed;
+    }
+  };
+  const fromTimeUse = (who: "gf" | "friends" | "family") => {
+    const el = h("p", { class: "hint block" });
+    hints.set(who, el);
+    return el;
+  };
   const ex = exerciseMinutes(draft);
   const exerciseLine = h("p", { class: "derived" },
     ex !== undefined
@@ -70,6 +81,7 @@ export function todayView(page: HTMLElement, app: App, dateArg?: string) {
   let pendingTimeUse: { date: string; line: string; analysis?: string } | undefined;
   const tuBox = h("div", {});
   const drawTimeUse = () => {
+    drawHints();
     const t = parseTimeUse(draft.timeUse);
     const input = h("textarea", {
       rows: 2,
@@ -193,13 +205,6 @@ export function todayView(page: HTMLElement, app: App, dateArg?: string) {
       field("Workload", null, rate("workload", "Workload", WORKLOAD)),
     ),
     h("section", { class: "card" },
-      h("h2", {}, "People"),
-      field("With my girlfriend, things felt…", null, rate("partner", "Relationship with girlfriend", PARTNER)),
-      field("Time with my girlfriend", null, h("div", {}, rate("partnerTime", "Time with girlfriend", timeOptions), fromTimeUse("gf"))),
-      field("With friends, things felt…", null, rate("friends", "Relationships with friends", FRIENDS)),
-      field("Time with friends", null, h("div", {}, rate("friendsTime", "Time with friends", timeOptions), fromTimeUse("friends"))),
-    ),
-    h("section", { class: "card" },
       h("h2", {}, "What happened"),
       exerciseLine,
       field("Hobbies and activities", "press Enter after each", tagInput({ value: draft.activities, known: knownTags(app, "activities"), placeholder: "climbing, guitar, reading", onChange: (v) => { draft.activities = v; touch(); } })),
@@ -211,6 +216,15 @@ export function todayView(page: HTMLElement, app: App, dateArg?: string) {
       h("h2", {}, "Time use"),
       h("p", { class: "hint block" }, "From the time_audit skill in Claude, run at the end of the day while you fill this in."),
       tuBox,
+    ),
+    h("section", { class: "card" },
+      h("h2", {}, "People"),
+      field("With my girlfriend, things felt…", null, rate("partner", "Relationship with girlfriend", PARTNER)),
+      field("Time with my girlfriend", null, h("div", {}, rate("partnerTime", "Time with girlfriend", timeOptions), fromTimeUse("gf"))),
+      field("With friends, things felt…", null, rate("friends", "Relationships with friends", FRIENDS)),
+      field("Time with friends", null, h("div", {}, rate("friendsTime", "Time with friends", timeOptions), fromTimeUse("friends"))),
+      field("With my family, things felt…", null, rate("family", "Relationships with family", FAMILY)),
+      field("Time with my family", null, h("div", {}, rate("familyTime", "Time with family", timeOptions), fromTimeUse("family"))),
     ),
     h("section", { class: "card" }, h("h2", {}, "Journal"), journal),
     h("div", { class: "save-bar" }, status, thoughtLink, h("div", { class: "spacer" }), delBtn, saveBtn),

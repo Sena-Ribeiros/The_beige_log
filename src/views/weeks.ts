@@ -6,7 +6,7 @@
 
 import type { App } from "../main";
 import { ENERGY, MOOD_DAY, MOOD_MORNING, PRESENT, RUSHED, SLEEP_QUALITY, STRESS, WORKLOAD, Anchor, anchorLabel } from "../anchors";
-import { DayEntry, TimeUseReview, exerciseMinutes, friendsHours, sleepHoursOf, partnerHours, todayISO } from "../model";
+import { DayEntry, TimeUseReview, exerciseMinutes, familyHours, friendsHours, sleepHoursOf, partnerHours, todayISO } from "../model";
 import { addDays, mean } from "../stats";
 import { parseTimeUse } from "../timeuse";
 import { h, prettyDate } from "../ui";
@@ -75,9 +75,10 @@ function logSummary(app: App, start: string, end: string): HTMLElement {
   add("Workload", WORKLOAD, (e) => e.workload);
   const sleep = avg(es, sleepHoursOf);
   if (sleep) rows.push(["Sleep", `${sleep.value.toFixed(1)} h a night, ${anchorLabel(SLEEP_QUALITY, avg(es, (e) => e.sleepQuality)?.value).toLowerCase() || "quality not rated"}`]);
-  const gf = sum(es, partnerHours), fr = sum(es, friendsHours), ex = sum(es, exerciseMinutes);
+  const gf = sum(es, partnerHours), fr = sum(es, friendsHours), fa = sum(es, familyHours), ex = sum(es, exerciseMinutes);
   if (gf !== undefined) rows.push(["With girlfriend", fmtH(gf)]);
   if (fr !== undefined) rows.push(["With friends", fmtH(fr)]);
+  if (fa !== undefined) rows.push(["With family", fmtH(fa)]);
   if (ex !== undefined) rows.push(["Exercise", `${Math.round(ex)} min`]);
 
   const totals = new Map<string, number>();

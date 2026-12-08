@@ -91,6 +91,14 @@ export const PARTNER = make([
   ["Very close", "Really connected; a lovely day together."],
 ]);
 
+export const FAMILY = make([
+  ["Strained", "Tension, conflict or worry with my family."],
+  ["Distant", "Little real contact with my family."],
+  ["Fine", "Normal contact; nothing special."],
+  ["Close", "Some nice moments with my family."],
+  ["Very close", "I felt close to my family and supported."],
+]);
+
 export const FRIENDS = make([
   ["Lonely", "I felt isolated or let down by friends."],
   ["Distant", "Little real connection with friends."],

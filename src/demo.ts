@@ -38,6 +38,7 @@ export function demoLog(days = 300): BeigeLog {
     const stress = clamp(workload * 0.5 + rushed * 0.2 + 0.6 + gauss() * 0.6, 1, 5);
     const exercise = r() < (weekend ? 0.55 : 0.3) ? Math.round(30 + r() * 60) : 0;
     const friendsH = r() < (weekend ? 0.6 : 0.25) ? 1 + r() * 4 : 0;
+    const familyH = r() < (weekend ? 0.3 : 0.08) ? 1 + r() * 3 : 0;
     const gfH = onTrip ? 10 : r() < 0.8 ? 0.5 + r() * (weekend ? 7 : 3) : 0;
     const present = clamp(3 + gauss() * 0.8 - (stress - 3) * 0.3 + (exercise ? 0.4 : 0), 1, 5);
     const alcohol = friendsH > 0 && r() < 0.35;
@@ -52,7 +53,7 @@ export function demoLog(days = 300): BeigeLog {
     const pct = (h: number) => Math.round((h / total) * 100);
     const work = onTrip ? 0 : weekend ? r() * 2 : 6 + workload;
     const timeUse = `${date} | day ${total}h | Sleep ${pct(sleep)}%, PhD ${pct(work)}%` + (exercise ? `, Physical Hobby ${pct(exercise / 60)}%` : "") + `, Artistic Hobby ${pct(2 + r() * 3)}%, Logistics ${pct(1 + r())}% | ` +
-      (gfH || friendsH ? "with " + [gfH ? `gf ${pct(gfH)}%` : "", friendsH ? `friends ${pct(friendsH)}%` : ""].filter(Boolean).join(", ") : "with none") + ` | unlogged ${clamp(r() * 8, 0, 10)}%`;
+      (gfH || friendsH || familyH ? "with " + [gfH ? `gf ${pct(gfH)}%` : "", friendsH ? `friends ${pct(friendsH)}%` : "", familyH ? `family ${pct(familyH)}%` : ""].filter(Boolean).join(", ") : "with none") + ` | unlogged ${clamp(r() * 8, 0, 10)}%`;
     const late = r() < 0.06 ? 2 + Math.floor(r() * 3) : r() < 0.2 ? 1 : 0;
     const at = (d: number, hour: number) => new Date(`${addDays(date, d)}T${String(hour).padStart(2, "0")}:15:00`).toISOString();
     const e: DayEntry = {
@@ -67,6 +68,8 @@ export function demoLog(days = 300): BeigeLog {
       partnerTime: gfH === 0 ? 0 : gfH < 1 ? 1 : gfH < 3 ? 2 : gfH < 6 ? 3 : 4,
       friends: clamp((friendsH ? 4 : 3) + gauss() * 0.5, 1, 5),
       friendsTime: friendsH === 0 ? 0 : friendsH < 1 ? 1 : friendsH < 3 ? 2 : 3,
+      family: clamp((familyH ? 4 : 3.4) + gauss() * 0.5, 1, 5),
+      familyTime: familyH === 0 ? 0 : familyH < 1 ? 1 : familyH < 3 ? 2 : 3,
       activities: [exercise && (r() < 0.6 ? "climbing" : "gym"), r() < 0.3 && "reading", r() < 0.15 && "guitar"].filter(Boolean) as string[],
       tags: [alcohol && "alcohol", onTrip && "travel", sick && "sick", !weekend && workload >= 5 && "deadline"].filter(Boolean) as string[],
       highPoint: mood >= 7 ? ["Long walk by the river", "Great climbing session", "Dinner with friends", "A paper finally clicked"][Math.floor(r() * 4)] : undefined,

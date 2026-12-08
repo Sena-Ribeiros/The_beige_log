@@ -3,7 +3,7 @@
 // and 10 without for tags) and says how many days it is based on.
 // These are patterns, not proof of cause.
 
-import { BeigeLog, DayEntry, FACTORS, Factor, RatedEntry, exerciseMinutes, friendsHours, partnerHours, sleepHoursOf, timeUseFactors } from "./model";
+import { BeigeLog, DayEntry, FACTORS, Factor, RatedEntry, exerciseMinutes, familyHours, friendsHours, partnerHours, sleepHoursOf, timeUseFactors } from "./model";
 import { addDays, dateToNum, dynamicsOf, inStage, mean, pValueForR, pearson, periodsOf, rollingDynamics, stagesOf, stratifiedDiff, welch } from "./stats";
 import { THOUGHTS, ThoughtTopic, thoughtById } from "./thoughts";
 
@@ -236,8 +236,8 @@ export const THOUGHT_OUTCOMES: Partial<Record<ThoughtTopic, { label: string; get
   exercise: { label: "Exercise minutes", get: (e) => exerciseMinutes(e), betterHigh: true },
   presence: { label: "Being present", get: (e) => e.present, betterHigh: true },
   social: {
-    label: "Hours with friends or girlfriend",
-    get: (e) => { const a = friendsHours(e), b = partnerHours(e); return a === undefined && b === undefined ? undefined : (a ?? 0) + (b ?? 0); },
+    label: "Hours with girlfriend, friends or family",
+    get: (e) => { const xs = [friendsHours(e), partnerHours(e), familyHours(e)]; return xs.every((x) => x === undefined) ? undefined : xs.reduce<number>((a, x) => a + (x ?? 0), 0); },
     betterHigh: true,
   },
   sleep: { label: "Hours slept that night", get: (e, all) => { const n = all.get(addDays(e.date, 1)); return n ? sleepHoursOf(n) : undefined; }, betterHigh: true },

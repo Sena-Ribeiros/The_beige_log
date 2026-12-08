@@ -30,6 +30,8 @@ export interface DayEntry {
   partnerTime?: number; // time with girlfriend, index into TIME_TOGETHER
   friends?: number; // relationships with friends, 1 to 5
   friendsTime?: number; // time with friends, index into TIME_TOGETHER
+  family?: number; // relationships with family, 1 to 5
+  familyTime?: number; // time with family, index into TIME_TOGETHER
   activities: string[];
   tags: string[];
   highPoint?: string;
@@ -209,20 +211,20 @@ export function daysLate(date: string, writtenAt?: string): number | undefined {
 /** Evening parts written two or more days later are less reliable (Shiffman et al. 2008). */
 export const isLate = (e: DayEntry) => (daysLate(e.date, e.eveningAt) ?? 0) >= 2;
 
-/** Hours with your girlfriend: from the time use line when there is one, otherwise the rough choice. */
-export function partnerHours(e: DayEntry): number | undefined {
+/**
+ * Hours with someone: from the time use line when it lists who you were with
+ * (someone missing from a line that lists others counts as 0), otherwise the rough choice.
+ */
+function hoursWith(e: DayEntry, key: string, choice: number | undefined): number | undefined {
   const t = parseTimeUse(e.timeUse);
-  if (t?.with.gf !== undefined) return t.with.gf;
-  if (t && t.withNone) return 0;
-  return e.partnerTime === undefined ? undefined : TIME_TOGETHER[e.partnerTime]?.hours;
+  if (t?.with[key] !== undefined) return t.with[key];
+  if (t && (t.withNone || Object.keys(t.with).length)) return 0;
+  return choice === undefined ? undefined : TIME_TOGETHER[choice]?.hours;
 }
 
-export function friendsHours(e: DayEntry): number | undefined {
-  const t = parseTimeUse(e.timeUse);
-  if (t?.with.friends !== undefined) return t.with.friends;
-  if (t && t.withNone) return 0;
-  return e.friendsTime === undefined ? undefined : TIME_TOGETHER[e.friendsTime]?.hours;
-}
+export const partnerHours = (e: DayEntry) => hoursWith(e, "gf", e.partnerTime);
+export const friendsHours = (e: DayEntry) => hoursWith(e, "friends", e.friendsTime);
+export const familyHours = (e: DayEntry) => hoursWith(e, "family", e.familyTime);
 
 /**
  * Hours slept the night before this day. The time audit's day starts at the Sleep
@@ -265,6 +267,8 @@ export const FACTORS: Factor[] = [
   { key: "partnerHours", label: "Time with girlfriend", get: partnerHours },
   { key: "friends", label: "Relationships with friends", get: field("friends") },
   { key: "friendsHours", label: "Time with friends", get: friendsHours },
+  { key: "family", label: "Relationships with family", get: field("family") },
+  { key: "familyHours", label: "Time with family", get: familyHours },
   { key: "exercise", label: "Exercise minutes", get: exerciseMinutes },
 ];
 
