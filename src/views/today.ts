@@ -5,7 +5,7 @@ import { addDays, dateToNum } from "../stats";
 import { pickThought, thoughtById } from "../thoughts";
 import { describeTimeUse, exerciseCategoryFor, parseTimeUse } from "../timeuse";
 import { choice, h, prettyDate, tagInput, toast } from "../ui";
-import { lastRead, syncTimeUse, timeUseFolder } from "../timeusefolder";
+import { lastRead, pickFolder, setTimeUseFolder, syncTimeUse, timeUseFolder } from "../timeusefolder";
 
 const MORNING_KEYS: (keyof DayEntry)[] = ["morningMood", "sleepQuality"];
 const EVENING_KEYS: (keyof DayEntry)[] = ["mood", "energy", "stress", "present", "rushed", "workload", "partner", "partnerTime", "friends", "friendsTime", "family", "familyTime", "highPoint", "lowPoint", "journal"];
@@ -76,8 +76,8 @@ export function todayView(page: HTMLElement, app: App, dateArg?: string) {
       : "Exercise minutes are filled in from your time use line once you run time_audit.");
 
   // Evening: the time use audit. The skill is run in Claude at the end of the day;
-  // with a Drive folder linked, the line and analysis arrive by themselves.
-  const folder = timeUseFolder(app.handle);
+  // Update time audit reads the Drive folder (asking for it the first time).
+  let folder = timeUseFolder(app.handle);
   let pendingTimeUse: { date: string; line: string; analysis?: string } | undefined;
   const tuBox = h("div", {});
   const drawTimeUse = () => {
@@ -86,9 +86,7 @@ export function todayView(page: HTMLElement, app: App, dateArg?: string) {
     const input = h("textarea", {
       rows: 2,
       class: "mono prompt",
-      placeholder: folder
-        ? "Go to Claude and run time_audit. When you come back, press Update time audit below."
-        : "Go to Claude and run time_audit, then paste what it gives you here (the first line, or the whole answer).",
+      placeholder: "Go to Claude and run time_audit. When you come back, press Update time audit below, or paste its answer here.",
     });
     const preview = h("p", { class: "hint block" });
     input.addEventListener("input", () => {
@@ -104,16 +102,16 @@ export function todayView(page: HTMLElement, app: App, dateArg?: string) {
       preview.textContent = `Will be saved to ${target === date ? "this day" : prettyDate(target)}: ${describeTimeUse(p)}${analysis ? ", with the analysis" : ""}.`;
       touch();
     });
-    const check = folder ? h("button", { class: "primary", onclick: async (ev: Event) => {
+    const check = h("button", { class: "primary", onclick: async (ev: Event) => {
       const b = ev.currentTarget as HTMLButtonElement;
       b.disabled = true; b.textContent = "Updating…";
       try { await resync(); } finally { if (b.isConnected) { b.disabled = false; b.textContent = "Update time audit"; } }
-    } }, "Update time audit") : null;
+    } }, "Update time audit");
     tuBox.replaceChildren(
       t ? h("p", { class: "derived" }, `${describeTimeUse(t)}.`) : "",
       draft.timeUseAnalysis ? h("details", { class: "analysis" }, h("summary", {}, "Time use analysis for this day"), h("div", { class: "analysis-text" }, draft.timeUseAnalysis)) : "",
-      t ? h("details", { class: "analysis" }, h("summary", {}, folder ? "Paste a line by hand instead" : "Replace with a new line"), input, preview) : h("div", {}, input, preview),
-      check ? h("div", { class: "row-end" }, check) : "",
+      t ? h("details", { class: "analysis" }, h("summary", {}, "Paste a line by hand instead"), input, preview) : h("div", {}, input, preview),
+      h("div", { class: "row-end" }, check),
     );
   };
 
@@ -233,9 +231,16 @@ export function todayView(page: HTMLElement, app: App, dateArg?: string) {
   // The folder is read only when you press Update, never by itself.
   let syncing = false;
   async function resync() {
-    if (!folder || syncing || !page.isConnected) return;
+    if (syncing || !page.isConnected) return;
     syncing = true;
     try {
+      if (!folder) {
+        let dir: string | undefined;
+        try { dir = await pickFolder(); } catch (e) { toast(String(e instanceof Error ? e.message : e), "error"); return; }
+        if (!dir) return;
+        setTimeUseFolder(app.handle, dir);
+        folder = dir;
+      }
       const n = await syncTimeUse(app.log, app.handle);
       if (n) await app.persist();
       toast(lastRead?.error ? "Could not read the folder" : n ? `${n} items updated from the folder` : "Nothing new in the folder yet", lastRead?.error ? "error" : "ok");
