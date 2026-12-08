@@ -77,7 +77,7 @@ export function todayView(page: HTMLElement, app: App, dateArg?: string) {
       rows: 2,
       class: "mono prompt",
       placeholder: folder
-        ? "Go to Claude and run time_audit. When you come back here, the line and analysis fill in by themselves."
+        ? "Go to Claude and run time_audit. When you come back, press Update time audit below."
         : "Go to Claude and run time_audit, then paste what it gives you here (the first line, or the whole answer).",
     });
     const preview = h("p", { class: "hint block" });
@@ -94,11 +94,15 @@ export function todayView(page: HTMLElement, app: App, dateArg?: string) {
       preview.textContent = `Will be saved to ${target === date ? "this day" : prettyDate(target)}: ${describeTimeUse(p)}${analysis ? ", with the analysis" : ""}.`;
       touch();
     });
-    const check = folder ? h("button", { class: "quiet", onclick: () => resync(true) }, "Check the folder now") : null;
+    const check = folder ? h("button", { class: "primary", onclick: async (ev: Event) => {
+      const b = ev.currentTarget as HTMLButtonElement;
+      b.disabled = true; b.textContent = "Updating…";
+      try { await resync(); } finally { if (b.isConnected) { b.disabled = false; b.textContent = "Update time audit"; } }
+    } }, "Update time audit") : null;
     tuBox.replaceChildren(
       t ? h("p", { class: "derived" }, `${describeTimeUse(t)}.`) : "",
       draft.timeUseAnalysis ? h("details", { class: "analysis" }, h("summary", {}, "Time use analysis for this day"), h("div", { class: "analysis-text" }, draft.timeUseAnalysis)) : "",
-      t ? h("details", { class: "analysis" }, h("summary", {}, "Replace with a new line"), input, preview) : h("div", {}, input, preview),
+      t ? h("details", { class: "analysis" }, h("summary", {}, folder ? "Paste a line by hand instead" : "Replace with a new line"), input, preview) : h("div", {}, input, preview),
       check ? h("div", { class: "row-end" }, check) : "",
     );
   };
@@ -224,16 +228,15 @@ export function todayView(page: HTMLElement, app: App, dateArg?: string) {
     h("div", { class: "save-bar" }, status, h("div", { class: "spacer" }), delBtn, saveBtn),
   );
 
-  // Pick up new files from the linked time use folder now, and again whenever
-  // the window gets focus (for example after running time_audit in Claude).
+  // The folder is read only when you press Update, never by itself.
   let syncing = false;
-  async function resync(manual = false) {
+  async function resync() {
     if (!folder || syncing || !page.isConnected) return;
     syncing = true;
     try {
       const n = await syncTimeUse(app.log, app.handle);
       if (n) await app.persist();
-      if (manual) toast(lastRead?.error ? "Could not read the folder" : n ? `${n} items updated from the folder` : "Nothing new in the folder yet", lastRead?.error ? "error" : "ok");
+      toast(lastRead?.error ? "Could not read the folder" : n ? `${n} items updated from the folder` : "Nothing new in the folder yet", lastRead?.error ? "error" : "ok");
       if (!n || !page.isConnected) return;
       if (!dirty) { app.go("today", date); return; }
       // Keep unsaved answers, and only bring in the new time use.
@@ -243,16 +246,11 @@ export function todayView(page: HTMLElement, app: App, dateArg?: string) {
     } finally { syncing = false; }
   }
   drawTimeUse();
-  void resync();
-  const onFocus = () => void resync();
-  const onVisible = () => { if (document.visibilityState === "visible") void resync(); };
-  window.addEventListener("focus", onFocus);
-  document.addEventListener("visibilitychange", onVisible);
 
   const onKey = (e: KeyboardEvent) => {
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") { e.preventDefault(); saveBtn.click(); }
   };
   window.addEventListener("keydown", onKey);
-  new MutationObserver((_, obs) => { if (!page.isConnected) { window.removeEventListener("keydown", onKey); window.removeEventListener("focus", onFocus); document.removeEventListener("visibilitychange", onVisible); obs.disconnect(); } })
+  new MutationObserver((_, obs) => { if (!page.isConnected) { window.removeEventListener("keydown", onKey); obs.disconnect(); } })
     .observe(document.body, { childList: true, subtree: true });
 }
