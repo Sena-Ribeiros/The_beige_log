@@ -1,7 +1,7 @@
 // The shape of a .beigelog file. The file is plain JSON so it stays readable
 // in any text editor and can be opened from anywhere, like an Obsidian vault.
 
-import { parseTimeUse } from "./timeuse";
+import { categoryHours, exerciseCategoryFor, parseTimeUse } from "./timeuse";
 
 export const FILE_FORMAT = "the-beige-log";
 export const FILE_VERSION = 2;
@@ -108,6 +108,11 @@ export interface BeigeLog {
   entries: DayEntry[];
   events: LifeEvent[];
   checkins: CheckIn[];
+  settings?: LogSettings;
+}
+
+export interface LogSettings {
+  exerciseCategory?: string; // the time use category that counts as exercise
 }
 
 export function emptyLog(): BeigeLog {
@@ -143,6 +148,7 @@ export function parseLog(text: string): BeigeLog {
     entries: (log.entries ?? []).map(upgradeEntry),
     events: log.events ?? [],
     checkins: log.checkins ?? [],
+    settings: log.settings ?? {},
   };
 }
 
@@ -206,15 +212,12 @@ export function friendsHours(e: DayEntry): number | undefined {
   return e.friendsTime === undefined ? undefined : TIME_TOGETHER[e.friendsTime]?.hours;
 }
 
-/** Time use keys that count as exercise, in order of preference. */
-export const EXERCISE_KEYS = ["exercise", "physical-hobby", "physical", "body"];
-
-/** Minutes of exercise, read from the time use line (an exercise or physical hobby category). */
+/** Minutes of exercise, read from the time use line (the category chosen as exercise). */
 export function exerciseMinutes(e: DayEntry): number | undefined {
   const t = parseTimeUse(e.timeUse);
   if (!t) return undefined;
-  const key = EXERCISE_KEYS.find((k) => t.categories[k] !== undefined);
-  return Math.round((key ? t.categories[key] : 0) * 60);
+  const cat = exerciseCategoryFor(t);
+  return Math.round((cat ? categoryHours(t, cat) ?? 0 : 0) * 60);
 }
 
 /** A number the statistics can work with, read from an entry. */
@@ -245,17 +248,23 @@ export const FACTORS: Factor[] = [
 
 /** Factors from the time use lines (hours per category), added when present. */
 export function timeUseFactors(entries: DayEntry[]): Factor[] {
-  const keys = new Set<string>();
+  const names = new Map<string, string>(); // lower case to the name as written
   for (const e of entries) {
     const t = parseTimeUse(e.timeUse);
-    if (t) for (const k of Object.keys(t.categories)) keys.add(k);
+    if (!t) continue;
+    const ex = exerciseCategoryFor(t)?.toLowerCase();
+    for (const k of Object.keys(t.categories)) {
+      const low = k.toLowerCase();
+      if (low === "sleep" || low === ex) continue; // already logged as sleep hours and exercise minutes
+      if (!names.has(low)) names.set(low, k);
+    }
   }
-  keys.delete("body");
-  keys.delete("sleep"); // already logged as sleep hours
-  keys.delete("exercise");
-  return [...keys].sort().map((k) => ({
-    key: "tu:" + k,
-    label: `Hours of ${k}`,
-    get: (e: DayEntry) => parseTimeUse(e.timeUse)?.categories[k] ?? (parseTimeUse(e.timeUse) ? 0 : undefined),
+  return [...names.entries()].sort().map(([low, name]) => ({
+    key: "tu:" + low,
+    label: `Hours of ${name}`,
+    get: (e: DayEntry) => {
+      const t = parseTimeUse(e.timeUse);
+      return t ? categoryHours(t, name) ?? 0 : undefined;
+    },
   }));
 }

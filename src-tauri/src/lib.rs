@@ -1,4 +1,5 @@
-// The small back end of The Beige Log: it only reads and writes .beigelog files.
+// The small back end of The Beige Log: it reads and writes .beigelog files, and
+// reads the optional folder of daily time use files.
 // Everything else (forms, charts, insights) lives in the TypeScript front end.
 
 use std::ffi::OsString;
@@ -27,6 +28,38 @@ fn read_log(path: String) -> Result<String, String> {
     fs::read_to_string(&p).map_err(|e| format!("Could not read {}: {}", path, e))
 }
 
+#[derive(serde::Serialize)]
+struct TimeUseFile {
+    name: String,
+    modified: u64, // milliseconds since 1970
+    text: String,
+}
+
+/// Reads every .md and .txt file in the time use folder written by the time use
+/// audit skill (one file per day). Subfolders are ignored.
+#[tauri::command]
+fn read_time_use_folder(dir: String) -> Result<Vec<TimeUseFile>, String> {
+    let entries = fs::read_dir(&dir).map_err(|e| format!("Could not open {}: {}", dir, e))?;
+    let mut out = Vec::new();
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
+        if !path.is_file() || (ext != "md" && ext != "txt") {
+            continue;
+        }
+        let Ok(text) = fs::read_to_string(&path) else { continue };
+        let modified = entry
+            .metadata()
+            .and_then(|m| m.modified())
+            .ok()
+            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+            .map(|d| d.as_millis() as u64)
+            .unwrap_or(0);
+        out.push(TimeUseFile { name: entry.file_name().to_string_lossy().into_owned(), modified, text });
+    }
+    Ok(out)
+}
+
 /// Saves safely: keeps the previous version as a .bak file, writes to a temporary
 /// file first and then swaps it in, so a crash never leaves a half written log.
 #[tauri::command]
@@ -52,7 +85,7 @@ fn write_log(path: String, contents: String) -> Result<(), String> {
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![read_log, write_log])
+        .invoke_handler(tauri::generate_handler![read_log, write_log, read_time_use_folder])
         .run(tauri::generate_context!())
         .expect("error while running The Beige Log");
 }

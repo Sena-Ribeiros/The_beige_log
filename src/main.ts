@@ -8,6 +8,8 @@ import { insightsView } from "./views/insights";
 import { eventsView } from "./views/events";
 import { checkinView } from "./views/checkin";
 import { calendarView } from "./views/calendar";
+import { settingsView } from "./views/settings";
+import { setExerciseCategory } from "./timeuse";
 
 export interface App {
   log: BeigeLog;
@@ -16,7 +18,7 @@ export interface App {
   go: (tab: Tab, arg?: string) => void;
 }
 
-export type Tab = "today" | "journal" | "calendar" | "insights" | "events" | "checkin";
+export type Tab = "today" | "journal" | "calendar" | "insights" | "events" | "checkin" | "settings";
 const TABS: { id: Tab; label: string }[] = [
   { id: "today", label: "Today" },
   { id: "journal", label: "Journal" },
@@ -43,8 +45,10 @@ function open(handle: LogHandle, log: BeigeLog) {
     },
     go: (tab, arg) => render(tab, arg),
   };
-  render("today");
+  setExerciseCategory(log.settings?.exerciseCategory);
+  render("today"); // the Today page reads the linked time use folder, if there is one
 }
+
 
 async function attempt(fn: () => Promise<{ handle: LogHandle; log: BeigeLog } | null>) {
   try {
@@ -95,12 +99,13 @@ function render(tab: Tab, arg?: string) {
     nav,
     h("div", { class: "file" },
       h("span", { class: a.handle.demo ? "file-name demo" : "file-name", title: a.handle.path ?? a.handle.name }, a.handle.name),
+      h("button", { class: tab === "settings" ? "small on" : "small", onclick: () => render("settings") }, "Settings"),
       h("button", { class: "small", onclick: () => { app = undefined; welcome(); } }, "Switch log"),
     ),
   );
   const body = h("main", { class: "page" });
   root.replaceChildren(header, body);
-  const views = { today: todayView, journal: journalView, calendar: calendarView, insights: insightsView, events: eventsView, checkin: checkinView };
+  const views = { today: todayView, journal: journalView, calendar: calendarView, insights: insightsView, events: eventsView, checkin: checkinView, settings: settingsView };
   views[tab](body, a, arg);
   window.scrollTo(0, 0);
 }

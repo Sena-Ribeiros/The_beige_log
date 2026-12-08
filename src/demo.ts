@@ -51,7 +51,7 @@ export function demoLog(days = 300): BeigeLog {
     const total = 24;
     const pct = (h: number) => Math.round((h / total) * 100);
     const work = onTrip ? 0 : weekend ? r() * 2 : 6 + workload;
-    const timeUse = `${date} | day ${total}h | sleep ${pct(sleep)}%, phd ${pct(work)}%` + (exercise ? `, body ${pct(exercise / 60)}%` : "") + `, leisure ${pct(2 + r() * 3)}%, admin ${pct(1 + r())}% | ` +
+    const timeUse = `${date} | day ${total}h | Sleep ${pct(sleep)}%, PhD ${pct(work)}%` + (exercise ? `, Physical Hobby ${pct(exercise / 60)}%` : "") + `, Artistic Hobby ${pct(2 + r() * 3)}%, Logistics ${pct(1 + r())}% | ` +
       (gfH || friendsH ? "with " + [gfH ? `gf ${pct(gfH)}%` : "", friendsH ? `friends ${pct(friendsH)}%` : ""].filter(Boolean).join(", ") : "with none") + ` | unlogged ${clamp(r() * 8, 0, 10)}%`;
     const late = r() < 0.06 ? 2 + Math.floor(r() * 3) : r() < 0.2 ? 1 : 0;
     const at = (d: number, hour: number) => new Date(`${addDays(date, d)}T${String(hour).padStart(2, "0")}:15:00`).toISOString();

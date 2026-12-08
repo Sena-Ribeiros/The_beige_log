@@ -3,8 +3,9 @@ import { ENERGY, FRIENDS, MOOD_DAY, MOOD_MORNING, PARTNER, PRESENT, RUSHED, SLEE
 import { DayEntry, TIME_TOGETHER, daysLate, exerciseMinutes, todayISO } from "../model";
 import { addDays, dateToNum } from "../stats";
 import { pickThought, thoughtById } from "../thoughts";
-import { describeTimeUse, parseTimeUse } from "../timeuse";
+import { describeTimeUse, exerciseCategoryFor, parseTimeUse } from "../timeuse";
 import { choice, h, prettyDate, tagInput, toast } from "../ui";
+import { analyses, syncTimeUse, timeUseFolder } from "../timeusefolder";
 
 const MORNING_KEYS: (keyof DayEntry)[] = ["morningMood", "sleepHours", "sleepQuality"];
 const EVENING_KEYS: (keyof DayEntry)[] = ["mood", "energy", "stress", "present", "rushed", "workload", "partner", "partnerTime", "friends", "friendsTime", "highPoint", "lowPoint", "journal"];
@@ -86,7 +87,7 @@ export function todayView(page: HTMLElement, app: App, dateArg?: string) {
   const ex = exerciseMinutes(draft);
   const exerciseLine = h("p", { class: "derived" },
     ex !== undefined
-      ? `Exercise: ${ex} minutes, from your time use line${tu && tu.categories.exercise === undefined && tu.categories["physical-hobby"] === undefined && tu.categories.body !== undefined ? ' (counted from "body")' : ""}.`
+      ? `Exercise: ${ex} minutes, from your time use line${tu && exerciseCategoryFor(tu) ? ` (${exerciseCategoryFor(tu)})` : ""}.`
       : "Exercise minutes are filled in from the time use line you paste the next morning.");
 
   const ownTu = h("input", { type: "text", class: "mono", value: draft.timeUse ?? "", placeholder: "Usually pasted the next morning" });
@@ -172,7 +173,9 @@ export function todayView(page: HTMLElement, app: App, dateArg?: string) {
         field("Hours slept last night", null, sleep),
         field("Sleep quality", null, rate("sleepQuality", "Sleep quality", SLEEP_QUALITY)),
       ),
-      field("Yesterday's time use", "from your time use audit", h("div", {}, tuInput, tuPreview)),
+      timeUseFolder(app.handle) && yEntry?.timeUse
+        ? h("p", { class: "derived" }, `Yesterday's time use was read from your Drive folder: ${describeTimeUse(parseTimeUse(yEntry.timeUse)!)}.`)
+        : field("Yesterday's time use", timeUseFolder(app.handle) ? "not in your Drive folder yet; it is read automatically once the audit runs, or paste it here" : "from your time use audit", h("div", {}, tuInput, tuPreview)),
       thoughtCard,
     ),
 
@@ -199,11 +202,21 @@ export function todayView(page: HTMLElement, app: App, dateArg?: string) {
       field("High point", null, text("highPoint", "The best moment of the day")),
       field("Low point", null, text("lowPoint", "The hardest moment of the day")),
       field("Other tags", "anything that might matter", tagInput({ value: draft.tags, known: knownTags(app, "tags"), placeholder: "sick, travel, deadline, alcohol", onChange: (v) => { draft.tags = v; touch(); } })),
-      field("Time use for this day", "usually pasted the next morning", ownTu),
+      field("Time use for this day", timeUseFolder(app.handle) ? "filled in from your Drive folder" : "usually pasted the next morning", ownTu),
+      analyses.get(date) ? h("details", { class: "analysis" }, h("summary", {}, "Time use analysis for this day"), h("div", { class: "analysis-text" }, analyses.get(date)!)) : "",
     ),
     h("section", { class: "card" }, h("h2", {}, "Journal"), journal),
     h("div", { class: "save-bar" }, status, h("div", { class: "spacer" }), delBtn, saveBtn),
   );
+
+  // Pick up new days from the linked time use folder, then redraw if anything changed.
+  if (timeUseFolder(app.handle)) {
+    syncTimeUse(app.log, app.handle).then(async (n) => {
+      if (!n || !page.isConnected) return;
+      await app.persist();
+      if (!dirty) app.go("today", date);
+    });
+  }
 
   const onKey = (e: KeyboardEvent) => {
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") { e.preventDefault(); saveBtn.click(); }

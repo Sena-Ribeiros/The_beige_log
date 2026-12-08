@@ -24,7 +24,8 @@ Every push to `main` builds a fresh installer automatically.
 
 - **Today** has two parts. In the **morning**: how you woke up, last night's sleep, and yesterday's time use line from the time use audit skill (saved on the day it describes). Saving the morning shows a **thought for the day**: a short research finding with its reference, picked at random without repeats and saved with that day. In the **evening**: overall mood, energy, stress, how present you were, how rushed you felt, workload, how things felt with your girlfriend and friends and how much time you spent with them, activities, high and low points, tags and a free journal.
 - Ratings use **words and example sentences** instead of numbers, so you match a description rather than shift a scale. Numbers are only stored behind the scenes.
-- Exercise minutes and time with your girlfriend and friends are read from the time use line when there is one.
+- Exercise minutes and time with your girlfriend and friends are read from the time use line when there is one. Category names are read exactly as your calendars are called, and Settings lets you pick which one counts as exercise.
+- **Optional link to the time use audit skill through Google Drive**: the skill saves one file per day (`YYYY-MM-DD.md`, first line is the time use line, then the day's analysis) in a Drive folder. Choose that folder in Settings and the app fills in every day by itself and shows the analysis on that day's page. Without it, the app works the same: paste the line, or skip time use.
 - The app records **when each part was written**. Parts written two or more days later are marked, and the Insights page can leave them out.
 - **Journal**: every day, searchable and filterable by life stage.
 - **Calendar**: a year of days, each coloured by mood, with life events marked. Click a day to open it.
