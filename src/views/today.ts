@@ -86,7 +86,7 @@ export function todayView(page: HTMLElement, app: App, dateArg?: string) {
   const ex = exerciseMinutes(draft);
   const exerciseLine = h("p", { class: "derived" },
     ex !== undefined
-      ? `Exercise: ${ex} minutes, from your time use line${tu?.categories.exercise === undefined ? ' (counted from "body")' : ""}.`
+      ? `Exercise: ${ex} minutes, from your time use line${tu && tu.categories.exercise === undefined && tu.categories["physical-hobby"] === undefined && tu.categories.body !== undefined ? ' (counted from "body")' : ""}.`
       : "Exercise minutes are filled in from the time use line you paste the next morning.");
 
   const ownTu = h("input", { type: "text", class: "mono", value: draft.timeUse ?? "", placeholder: "Usually pasted the next morning" });

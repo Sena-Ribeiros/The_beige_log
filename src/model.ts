@@ -206,12 +206,15 @@ export function friendsHours(e: DayEntry): number | undefined {
   return e.friendsTime === undefined ? undefined : TIME_TOGETHER[e.friendsTime]?.hours;
 }
 
-/** Minutes of exercise, read from the time use line ("exercise", or "body" until the skill splits it out). */
+/** Time use keys that count as exercise, in order of preference. */
+export const EXERCISE_KEYS = ["exercise", "physical-hobby", "physical", "body"];
+
+/** Minutes of exercise, read from the time use line (an exercise or physical hobby category). */
 export function exerciseMinutes(e: DayEntry): number | undefined {
   const t = parseTimeUse(e.timeUse);
   if (!t) return undefined;
-  const h = t.categories.exercise ?? t.categories.body ?? 0;
-  return Math.round(h * 60);
+  const key = EXERCISE_KEYS.find((k) => t.categories[k] !== undefined);
+  return Math.round((key ? t.categories[key] : 0) * 60);
 }
 
 /** A number the statistics can work with, read from an entry. */
