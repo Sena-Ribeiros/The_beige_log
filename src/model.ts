@@ -16,7 +16,6 @@ export interface DayEntry {
 
   // Morning
   morningMood?: number; // 1 to 10, how you woke up feeling
-  sleepHours?: number; // hours slept last night, typed by hand in older entries; now read from the time use line (see sleepHoursOf)
   sleepQuality?: number; // 1 to 5
   thoughtId?: string; // the thought of the day that was shown
 
@@ -228,13 +227,11 @@ export function friendsHours(e: DayEntry): number | undefined {
 /**
  * Hours slept the night before this day. The time audit's day starts at the Sleep
  * event, so the Sleep share of this day's time use line is last night's sleep.
- * Hours typed by hand in older entries are used when there is no line.
  */
 export function sleepHoursOf(e: DayEntry): number | undefined {
   const t = parseTimeUse(e.timeUse);
   const fromAudit = t ? categoryHours(t, "Sleep") : undefined;
-  if (fromAudit !== undefined) return Math.round(fromAudit * 100) / 100;
-  return typeof e.sleepHours === "number" ? e.sleepHours : undefined;
+  return fromAudit === undefined ? undefined : Math.round(fromAudit * 100) / 100;
 }
 
 /** Minutes of exercise, read from the time use line (the category chosen as exercise). */

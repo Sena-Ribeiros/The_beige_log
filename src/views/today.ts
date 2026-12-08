@@ -1,6 +1,6 @@
 import type { App } from "../main";
 import { ENERGY, FRIENDS, MOOD_DAY, MOOD_MORNING, PARTNER, PRESENT, RUSHED, SLEEP_QUALITY, STRESS, WORKLOAD } from "../anchors";
-import { DayEntry, TIME_TOGETHER, daysLate, sleepHoursOf, exerciseMinutes, todayISO } from "../model";
+import { DayEntry, TIME_TOGETHER, daysLate, exerciseMinutes, todayISO } from "../model";
 import { addDays, dateToNum } from "../stats";
 import { pickThought, thoughtById } from "../thoughts";
 import { describeTimeUse, exerciseCategoryFor, parseTimeUse } from "../timeuse";
@@ -50,11 +50,6 @@ export function todayView(page: HTMLElement, app: App, dateArg?: string) {
   };
 
   // Morning: sleep hours.
-  // Hours slept come from this day's time audit line (its day starts at the Sleep event).
-  const slept = sleepHoursOf(draft);
-  const sleepLine = h("p", { class: "derived" }, slept !== undefined
-    ? `Slept ${slept.toFixed(1)} h last night${parseTimeUse(draft.timeUse) ? ", from your time audit" : ""}.`
-    : "Hours slept are read from this evening's time audit.");
 
   // Evening: time together, and what the time use line says about it.
   const timeOptions = TIME_TOGETHER.map((t, i) => ({ value: i, label: t.label }));
@@ -163,7 +158,7 @@ export function todayView(page: HTMLElement, app: App, dateArg?: string) {
   picker.addEventListener("change", () => { if (picker.value && !goTo(picker.value)) picker.value = date; });
 
   const thoughtLink = thoughtById(draft.thoughtId)
-    ? h("button", { class: "link", onclick: () => showThought(draft.thoughtId) }, "Thought for the day")
+    ? h("button", { class: "link", onclick: () => showThought(draft.thoughtId) }, "💡 Thought for the day")
     : null;
 
   const lastCheck = [...app.log.checkins].sort((a, b) => b.date.localeCompare(a.date))[0];
@@ -186,7 +181,6 @@ export function todayView(page: HTMLElement, app: App, dateArg?: string) {
       h("h2", {}, h("span", { class: "part-icon", "aria-hidden": "true" }, "☀"), "Morning"),
       field("How did you wake up feeling?", null, rate("morningMood", "Mood on waking", MOOD_MORNING)),
       field("Sleep quality", null, rate("sleepQuality", "Sleep quality", SLEEP_QUALITY)),
-      sleepLine,
     ),
 
     h("section", { class: "card" },
