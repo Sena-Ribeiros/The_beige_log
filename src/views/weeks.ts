@@ -1,19 +1,17 @@
-// Weekly reviews: the start of the week (Monday and Tuesday), the work week
-// (Monday to Friday) and the full week (Monday to Sunday). Each period shows a
+// Weekly reviews: the work week (Monday to Friday) and the full week (Monday to Sunday). Each period shows a
 // summary of the mental log for those days, worked out by the app, and the time
 // audit review for the same days when the time_audit skill wrote one. Daily
 // time audits stay on each day's Today page.
 
 import type { App } from "../main";
 import { ENERGY, MOOD_DAY, MOOD_MORNING, PRESENT, RUSHED, SLEEP_QUALITY, STRESS, WORKLOAD, Anchor, anchorLabel } from "../anchors";
-import { DayEntry, TimeUseReview, exerciseMinutes, familyHours, friendsHours, sleepHoursOf, partnerHours, todayISO } from "../model";
+import { DayEntry, TimeUseReview, exerciseMinutes, familyHours, friendsHours, partnerHours, partnerWord, sleepHoursOf, todayISO } from "../model";
 import { addDays, mean } from "../stats";
 import { parseTimeUse } from "../timeuse";
 import { h, prettyDate } from "../ui";
 
 export type PeriodKind = "start" | "work" | "full";
 export const PERIODS: { id: PeriodKind; title: string; days: number; hint: string }[] = [
-  { id: "start", title: "Start of the week", days: 2, hint: "Monday and Tuesday" },
   { id: "work", title: "Work week", days: 5, hint: "Monday to Friday" },
   { id: "full", title: "Full week", days: 7, hint: "Monday to Sunday" },
 ];
@@ -73,22 +71,10 @@ function logSummary(app: App, start: string, end: string): HTMLElement {
   add("Present", PRESENT, (e) => e.present);
   add("Rushed", RUSHED, (e) => e.rushed);
   add("Workload", WORKLOAD, (e) => e.workload);
-  const sleep = avg(es, sleepHoursOf);
-  if (sleep) rows.push(["Sleep", `${sleep.value.toFixed(1)} h a night, ${anchorLabel(SLEEP_QUALITY, avg(es, (e) => e.sleepQuality)?.value).toLowerCase() || "quality not rated"}`]);
-  const gf = sum(es, partnerHours), fr = sum(es, friendsHours), fa = sum(es, familyHours), ex = sum(es, exerciseMinutes);
-  if (gf !== undefined) rows.push(["With girlfriend", fmtH(gf)]);
-  if (fr !== undefined) rows.push(["With friends", fmtH(fr)]);
-  if (fa !== undefined) rows.push(["With family", fmtH(fa)]);
-  if (ex !== undefined) rows.push(["Exercise", `${Math.round(ex)} min`]);
-
-  const totals = new Map<string, number>();
-  for (const e of es) {
-    const t = parseTimeUse(e.timeUse);
-    if (!t) continue;
-    for (const [k, v] of Object.entries(t.categories)) if (k.toLowerCase() !== "sleep") totals.set(k, (totals.get(k) ?? 0) + v);
-  }
-  const highs = es.filter((e) => e.highPoint).map((e) => e.highPoint!);
-  const lows = es.filter((e) => e.lowPoint).map((e) => e.lowPoint!);
+  const sq = avg(es, (e) => e.sleepQuality);
+  if (sq) rows.push(["Sleep quality", anchorLabel(SLEEP_QUALITY, sq.value)]);
+  const highs = [...new Set(es.filter((e) => e.highPoint).map((e) => e.highPoint!))];
+  const lows = [...new Set(es.filter((e) => e.lowPoint).map((e) => e.lowPoint!))];
   const tags = new Map<string, number>();
   for (const e of es) for (const t of [...e.activities, ...e.tags]) tags.set(t, (tags.get(t) ?? 0) + 1);
 
@@ -98,12 +84,34 @@ function logSummary(app: App, start: string, end: string): HTMLElement {
       mood && allMood && app.log.entries.length >= 14 ? `, ${moodVsUsual(mood.value - allMood.value)}` : "",
       h("span", { class: "muted" }, ` · ${es.length} of ${Math.round((Date.parse(end) - Date.parse(start)) / 864e5) + 1} days logged`)),
     rows.length ? h("dl", { class: "week-rows" }, ...rows.flatMap(([k, v]) => [h("dt", {}, k), h("dd", {}, v)])) : "",
-    totals.size ? h("p", { class: "small" }, h("span", { class: "muted" }, "Time use: "),
-      [...totals.entries()].sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${fmtH(v)}`).join(", ")) : "",
     highs.length ? h("p", { class: "small" }, h("span", { class: "muted" }, "High points: "), highs.join("; ")) : "",
     lows.length ? h("p", { class: "small" }, h("span", { class: "muted" }, "Low points: "), lows.join("; ")) : "",
     tags.size ? h("div", { class: "entry-tags" }, ...[...tags.entries()].sort((a, b) => b[1] - a[1]).slice(0, 10).map(([t, n]) => h("span", { class: "tag small" }, n > 1 ? `${t} ×${n}` : t))) : "",
   );
+}
+
+/** Time from the time audit lines for a run of days: sleep, people, exercise and each calendar. */
+function timeSummary(app: App, start: string, end: string): HTMLElement | "" {
+  const es = app.log.entries.filter((e) => e.date >= start && e.date <= end);
+  const rows: [string, string][] = [];
+  const sleep = avg(es, sleepHoursOf);
+  if (sleep) rows.push(["Sleep", `${sleep.value.toFixed(1)} h a night`]);
+  const gf = sum(es, partnerHours), fr = sum(es, friendsHours), fa = sum(es, familyHours), ex = sum(es, exerciseMinutes);
+  if (gf !== undefined) rows.push([`With ${partnerWord()}`, fmtH(gf)]);
+  if (fr !== undefined) rows.push(["With friends", fmtH(fr)]);
+  if (fa !== undefined) rows.push(["With family", fmtH(fa)]);
+  if (ex !== undefined) rows.push(["Exercise", `${Math.round(ex)} min`]);
+  const totals = new Map<string, number>();
+  for (const e of es) {
+    const t = parseTimeUse(e.timeUse);
+    if (!t) continue;
+    for (const [k, v] of Object.entries(t.categories)) if (k.toLowerCase() !== "sleep") totals.set(k, (totals.get(k) ?? 0) + v);
+  }
+  if (!rows.length && !totals.size) return "";
+  return h("div", { class: "week-time" },
+    rows.length ? h("dl", { class: "week-rows" }, ...rows.flatMap(([k, v]) => [h("dt", {}, k), h("dd", {}, v)])) : "",
+    totals.size ? h("p", { class: "small" }, h("span", { class: "muted" }, "Time use: "),
+      [...totals.entries()].sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${fmtH(v)}`).join(", ")) : "");
 }
 
 export function weeksView(page: HTMLElement, app: App, arg?: string) {
@@ -139,6 +147,7 @@ export function weeksView(page: HTMLElement, app: App, arg?: string) {
           h("div", { class: "week-cols" },
             h("div", {}, h("h3", {}, "Mental log"), logSummary(app, x.start, x.end < today ? x.end : today)),
             h("div", {}, h("h3", {}, "Time audit"),
+              timeSummary(app, x.start, x.end < today ? x.end : today),
               x.review
                 ? h("div", { class: "analysis-text" }, x.review.text)
                 : h("p", { class: "muted small" }, ongoing

@@ -1,4 +1,5 @@
-import { BeigeLog } from "./model";
+import { BeigeLog, setPeople } from "./model";
+import { askPeople } from "./views/people";
 import { LogHandle, createNew, forgetRecent, isDesktop, openPath, pickAndOpen, recentFiles, save } from "./storage";
 import { demoLog } from "./demo";
 import { h, toast } from "./ui";
@@ -48,6 +49,7 @@ function open(handle: LogHandle, log: BeigeLog) {
     go: (tab, arg) => render(tab, arg),
   };
   setExerciseCategory(log.settings?.exerciseCategory);
+  setPeople(log.settings?.people);
   render("today"); // the Today page reads the linked time use folder, if there is one
 }
 
@@ -71,7 +73,18 @@ function welcome() {
         h("h1", {}, "The Beige Log"),
         h("p", { class: "lede" }, "A quiet place to log your days and see how life and mood move together. Mostly, things are beige."),
         h("div", { class: "welcome-actions" },
-          h("button", { class: "primary", onclick: () => attempt(createNew) }, "Create a new log"),
+          h("button", { class: "primary", onclick: async () => {
+            await attempt(createNew);
+            // A brand new log asks who it should ask about.
+            if (app && !app.log.entries.length && !app.log.settings?.people) {
+              const a = app;
+              a.log.settings = { ...(a.log.settings ?? {}), people: { partner: null, friends: true, family: true } };
+              setPeople(a.log.settings.people);
+              await a.persist();
+              render("today");
+              askPeople(a, () => render("today"));
+            }
+          } }, "Create a new log"),
           h("button", { onclick: () => attempt(pickAndOpen) }, "Open a log"),
         ),
         recents.length > 0 && h("div", { class: "recents" },

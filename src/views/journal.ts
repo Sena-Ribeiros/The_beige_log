@@ -4,15 +4,10 @@ import { MOOD_DAY, anchorLabel } from "../anchors";
 import { thoughtById } from "../thoughts";
 import { moodColor } from "../charts";
 import { lateNote, showThought } from "./today";
-import { inStage, stagesOf } from "../stats";
 import { h, prettyDate } from "../ui";
 
 export function journalView(page: HTMLElement, app: App) {
-  const stages = stagesOf(app.log);
   const search = h("input", { type: "search", placeholder: "Search your journal" });
-  const stageSel = h("select", {},
-    h("option", { value: "" }, "All life stages"),
-    ...stages.map((s, i) => h("option", { value: i }, s.label)));
   const list = h("div", { class: "entries" });
 
   const matches = (e: DayEntry, q: string) =>
@@ -20,10 +15,9 @@ export function journalView(page: HTMLElement, app: App) {
 
   const draw = () => {
     const q = search.value.trim().toLowerCase();
-    const st = stageSel.value === "" ? undefined : stages[Number(stageSel.value)];
     const rows = [...app.log.entries]
       .sort((a, b) => b.date.localeCompare(a.date))
-      .filter((e) => matches(e, q) && (!st || inStage(e.date, st)));
+      .filter((e) => matches(e, q));
     list.replaceChildren(
       rows.length === 0 ? h("p", { class: "empty" }, app.log.entries.length ? "Nothing matches." : "No days logged yet.") : "",
       ...rows.map((e) => h("div", { class: "entry-row" }, h("button", { class: "entry", onclick: () => app.go("today", e.date) },
@@ -45,11 +39,10 @@ export function journalView(page: HTMLElement, app: App) {
     );
   };
   search.addEventListener("input", draw);
-  stageSel.addEventListener("change", draw);
 
   page.append(
     h("h1", {}, "Journal"),
-    h("div", { class: "filters" }, search, stageSel, h("span", { class: "muted" }, `${app.log.entries.length} days logged`)),
+    h("div", { class: "filters" }, search, h("span", { class: "muted" }, `${app.log.entries.length} days logged`)),
     list,
   );
   draw();

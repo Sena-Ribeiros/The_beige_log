@@ -121,3 +121,17 @@ export function choice(opts: {
   paint();
   return h("div", { class: "choice-wrap" }, row, opts.options.some((o) => o.text) ? desc : null);
 }
+
+/** A pop-up window over the page. Closes with the button, Escape, or a click outside. */
+export function showModal(label: string, cls: string, content: (Node | string)[], button = "Close") {
+  const close = () => { overlay.remove(); window.removeEventListener("keydown", onKey); };
+  const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") close(); };
+  const overlay = h("div", { class: "modal-back", onclick: (e: Event) => { if (e.target === overlay) close(); } },
+    h("div", { class: "modal " + cls, role: "dialog", "aria-modal": "true", "aria-label": label },
+      ...content,
+      h("div", { class: "row-end" }, h("button", { class: "primary", onclick: close }, button))));
+  window.addEventListener("keydown", onKey);
+  document.body.append(overlay);
+  (overlay.querySelector(".row-end button.primary") as HTMLButtonElement).focus();
+  return close;
+}

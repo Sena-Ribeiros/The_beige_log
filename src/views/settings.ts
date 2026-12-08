@@ -1,4 +1,5 @@
 import type { App } from "../main";
+import { peopleForm } from "./people";
 import { isDesktop } from "../storage";
 import { allCategories, setExerciseCategory } from "../timeuse";
 import { lastRead, pickFolder, setTimeUseFolder, syncTimeUse, timeUseFolder } from "../timeusefolder";
@@ -38,6 +39,11 @@ export function settingsView(page: HTMLElement, app: App) {
 
   page.append(
     h("h1", {}, "Settings"),
+    h("section", { class: "card" },
+      h("h2", {}, "People"),
+      h("p", { class: "muted" }, "Who the evening questions ask about. Change it when life changes, for example after a break-up or when you start dating someone."),
+      peopleForm(app, () => toast("Saved")),
+    ),
     h("section", { class: "card" },
       h("h2", {}, "Time use from Google Drive"),
       h("p", {}, "Optional. If you use the time use audit skill, it saves one file per day in a Google Drive folder. Choose that folder here (on this computer it is inside your Google Drive folder, for example ", h("code", {}, "G:\\My Drive\\Beige Log Time Audit"), ") and press Update time audit on the Today page after running the skill. The app then fills in each day's time use and analysis, and the weekly reviews. It only reads the folder when you press that button (or Read now here)."),

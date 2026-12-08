@@ -26,8 +26,8 @@ export interface DayEntry {
   present?: number; // 1 to 5, how present you were (Killingsworth and Gilbert)
   rushed?: number; // 1 to 5, how rushed you felt (Whillans)
   workload?: number; // 1 to 5
-  partner?: number; // relationship with girlfriend, 1 to 5
-  partnerTime?: number; // time with girlfriend, index into TIME_TOGETHER
+  partner?: number; // relationship with the partner, 1 to 5
+  partnerTime?: number; // time with the partner, index into TIME_TOGETHER
   friends?: number; // relationships with friends, 1 to 5
   friendsTime?: number; // time with friends, index into TIME_TOGETHER
   family?: number; // relationships with family, 1 to 5
@@ -82,10 +82,10 @@ export type EventCategory = (typeof EVENT_CATEGORIES)[number];
 
 /** How big an event felt, with change units in the spirit of Holmes and Rahe (1967). */
 export const EVENT_SIZES = [
-  { value: 1, label: "Small", text: "Noticeable, but life went on much as before.", units: 25 },
-  { value: 2, label: "Moderate", text: "It changed parts of my routine or how I felt for a while.", units: 50 },
-  { value: 3, label: "Big", text: "It changed my daily life in a clear way.", units: 75 },
-  { value: 4, label: "Life-changing", text: "It turned things upside down.", units: 100 },
+  { value: 1, label: "Small", text: "Noticeable, but life went on much as before." },
+  { value: 2, label: "Moderate", text: "It changed parts of my routine or how I felt for a while." },
+  { value: 3, label: "Big", text: "It changed my daily life in a clear way." },
+  { value: 4, label: "Life-changing", text: "It turned things upside down." },
 ];
 
 export const EVENT_FEELS = [
@@ -100,6 +100,8 @@ export interface CheckIn {
   swls?: number[]; // Satisfaction With Life Scale, 5 items, 1 to 7
   phq9?: number[]; // PHQ-9, 9 items, 0 to 3
   gad7?: number[]; // GAD-7, 7 items, 0 to 3
+  phq9Difficulty?: number; // PHQ-9 last question (not scored), 0 to 3
+  gad7Difficulty?: number; // GAD-7 last question (not scored), 0 to 3
   note?: string;
 }
 
@@ -125,7 +127,23 @@ export interface TimeUseReview {
 
 export interface LogSettings {
   exerciseCategory?: string; // the time use category that counts as exercise
+  people?: PeopleSettings; // who the person logs time with; changeable in Settings
 }
+
+/** Who the log asks about. Someone without a partner, or who has no family nearby, can switch those parts off. */
+export interface PeopleSettings {
+  partner: string | null; // the word for the partner ("girlfriend", "boyfriend", "partner", ...), or null for none
+  friends: boolean;
+  family: boolean;
+}
+
+export const PARTNER_WORDS = ["girlfriend", "boyfriend", "partner", "wife", "husband"];
+export const DEFAULT_PEOPLE: PeopleSettings = { partner: "girlfriend", friends: true, family: true };
+let people: PeopleSettings = DEFAULT_PEOPLE;
+/** Called when a log is opened or its settings change. Logs from before this setting ask about everyone. */
+export function setPeople(p: PeopleSettings | undefined) { people = p ?? DEFAULT_PEOPLE; }
+export const currentPeople = () => people;
+export const partnerWord = () => people.partner ?? "partner";
 
 export function emptyLog(): BeigeLog {
   return {
@@ -222,7 +240,11 @@ function hoursWith(e: DayEntry, key: string, choice: number | undefined): number
   return choice === undefined ? undefined : TIME_TOGETHER[choice]?.hours;
 }
 
-export const partnerHours = (e: DayEntry) => hoursWith(e, "gf", e.partnerTime);
+export const partnerHours = (e: DayEntry) => {
+  const t = parseTimeUse(e.timeUse);
+  const key = ["gf", "bf", "partner"].find((k) => t?.with[k] !== undefined) ?? "gf";
+  return hoursWith(e, key, e.partnerTime);
+};
 export const friendsHours = (e: DayEntry) => hoursWith(e, "friends", e.friendsTime);
 export const familyHours = (e: DayEntry) => hoursWith(e, "family", e.familyTime);
 
@@ -263,8 +285,8 @@ export const FACTORS: Factor[] = [
   { key: "present", label: "Being present", get: field("present") },
   { key: "rushed", label: "Feeling rushed", get: field("rushed") },
   { key: "workload", label: "Workload", get: field("workload") },
-  { key: "partner", label: "Relationship with girlfriend", get: field("partner") },
-  { key: "partnerHours", label: "Time with girlfriend", get: partnerHours },
+  { key: "partner", get label() { return `Relationship with ${partnerWord()}`; }, get: field("partner") },
+  { key: "partnerHours", get label() { return `Time with ${partnerWord()}`; }, get: partnerHours },
   { key: "friends", label: "Relationships with friends", get: field("friends") },
   { key: "friendsHours", label: "Time with friends", get: friendsHours },
   { key: "family", label: "Relationships with family", get: field("family") },

@@ -94,6 +94,6 @@ export function allCategories(lines: (string | undefined)[]): string[] {
 export function describeTimeUse(t: TimeUse): string {
   const fmt = (h: number) => (h < 1 ? `${Math.round(h * 60)} min` : `${h.toFixed(1)} h`);
   const cats = Object.entries(t.categories).map(([k, h]) => `${k} ${fmt(h)}`);
-  const withs = Object.entries(t.with).map(([k, h]) => `${k === "gf" ? "girlfriend" : k} ${fmt(h)}`);
+  const withs = Object.entries(t.with).map(([k, h]) => `${k === "gf" ? "girlfriend" : k === "bf" ? "boyfriend" : k} ${fmt(h)}`);
   return [cats.join(", "), withs.length ? "with " + withs.join(", ") : t.withNone ? "no social time" : ""].filter(Boolean).join(" · ");
 }

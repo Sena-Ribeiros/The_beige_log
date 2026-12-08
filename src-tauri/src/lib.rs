@@ -81,11 +81,26 @@ fn write_log(path: String, contents: String) -> Result<(), String> {
     Ok(())
 }
 
+/// Saves an exported report. Only report formats are allowed, so this can never overwrite a log.
+#[tauri::command]
+fn write_report(path: String, contents: String) -> Result<(), String> {
+    let target = PathBuf::from(&path);
+    let ok = target
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(|e| matches!(e.to_ascii_lowercase().as_str(), "html" | "htm" | "doc"))
+        .unwrap_or(false);
+    if !ok {
+        return Err("Reports can only be saved as .html or .doc files.".into());
+    }
+    fs::write(&target, contents.as_bytes()).map_err(|e| format!("Could not save {}: {}", path, e))
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![read_log, write_log, read_time_use_folder])
+        .invoke_handler(tauri::generate_handler![read_log, write_log, read_time_use_folder, write_report])
         .run(tauri::generate_context!())
         .expect("error while running The Beige Log");
 }

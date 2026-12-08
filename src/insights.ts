@@ -236,7 +236,7 @@ export const THOUGHT_OUTCOMES: Partial<Record<ThoughtTopic, { label: string; get
   exercise: { label: "Exercise minutes", get: (e) => exerciseMinutes(e), betterHigh: true },
   presence: { label: "Being present", get: (e) => e.present, betterHigh: true },
   social: {
-    label: "Hours with girlfriend, friends or family",
+    label: "Hours with the people close to you",
     get: (e) => { const xs = [friendsHours(e), partnerHours(e), familyHours(e)]; return xs.every((x) => x === undefined) ? undefined : xs.reduce<number>((a, x) => a + (x ?? 0), 0); },
     betterHigh: true,
   },

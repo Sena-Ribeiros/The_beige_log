@@ -2,9 +2,10 @@ import type { App } from "../main";
 import { ENERGY, MOOD_DAY, anchorLabel } from "../anchors";
 import { DayEntry, RatedEntry, isLate, isRated, sleepHoursOf, todayISO } from "../model";
 import { Bar, barChart, moodTimeline, quadrantChart } from "../charts";
-import { EARLY_WARNING_TEXT, MIN_CORR_DAYS, MIN_TAG_DAYS, allFactors, earlyWarningState, factorPairs, insightsFor, thoughtEffectTable } from "../insights";
+import { EARLY_WARNING_TEXT, MIN_CORR_DAYS, MIN_TAG_DAYS, allFactors, earlyWarningState, factorPairs, insightsFor } from "../insights";
 import { Dynamics, addDays, dynamicsOf, inStage, mean, pearson, periodsOf, sortedEntries, stagesOf, stratifiedDiff } from "../stats";
-import { h, prettyDate } from "../ui";
+import { h, prettyDate, showModal } from "../ui";
+import { showReportDialog } from "../report";
 
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const moodWord = (v: number) => anchorLabel(MOOD_DAY, v);
@@ -28,15 +29,14 @@ export function insightsView(page: HTMLElement, app: App) {
     ...stages.map((s, i) => h("option", { value: i }, s.label)));
   const showStages = h("input", { type: "checkbox", id: "show-stages" });
   showStages.checked = stages.length > 1;
-  const skipLate = h("input", { type: "checkbox", id: "skip-late" });
-  const lateCount = allSorted.filter(isLate).length;
 
   const body = h("div");
   page.append(
     h("h1", {}, "Insights"),
     h("div", { class: "filters" }, range, stageSel,
       h("label", { class: "check", for: "show-stages" }, showStages, " Show life stages"),
-      lateCount ? h("label", { class: "check", for: "skip-late" }, skipLate, ` Leave out ${lateCount} entries written 2+ days later`) : null),
+      h("div", { class: "spacer" }),
+      h("button", { onclick: () => showReportDialog(app) }, "Export a report")),
     body,
   );
 
@@ -48,7 +48,6 @@ export function insightsView(page: HTMLElement, app: App) {
     }
     const st = stageSel.value === "" ? undefined : stages[Number(stageSel.value)];
     if (st) all = all.filter((e) => inStage(e.date, st));
-    if (skipLate.checked) all = all.filter((e) => !isLate(e));
     const entries = all.filter(isRated);
     const filtered = all.length !== allSorted.length;
     body.replaceChildren();
@@ -83,10 +82,7 @@ export function insightsView(page: HTMLElement, app: App) {
       h("h2", {}, "What the app noticed"),
       found.length === 0
         ? h("p", { class: "empty" }, entries.length < MIN_CORR_DAYS ? `Patterns need about ${MIN_CORR_DAYS} logged days. You have ${entries.length} in this selection.` : "No clear patterns in this selection yet. That is useful to know too.")
-        : h("ul", { class: "insights" }, ...found.slice(0, 14).map((i) => h("li", { class: "insight " + i.tone },
-            h("span", { class: "insight-icon", "aria-hidden": "true" }, i.tone === "up" ? "▲" : i.tone === "down" ? "▼" : i.tone === "care" ? "♡" : "●"),
-            h("div", {}, h("strong", {}, i.title), h("p", {}, i.detail),
-              h("span", { class: "insight-meta" }, h("span", { class: "insight-group" }, i.group), h("span", { class: "days-chip" }, `based on ${i.days} days`)))))),
+        : insightColumns(found),
       h("p", { class: "fine" }, `Patterns need at least ${MIN_CORR_DAYS} days for correlations and ${MIN_TAG_DAYS} days with and without a tag. They are associations in your own data, not proof of cause, except for sleep, where trials show cause and effect.`),
     ));
 
@@ -176,24 +172,6 @@ export function insightsView(page: HTMLElement, app: App) {
     body.append(h("section", { class: "card" }, h("h2", {}, "Average mood by day of the week"), wc));
     barChart(wc, wd, { min: 1, max: 10, ariaLabel: "Average mood by weekday" });
 
-    // Thoughts of the day.
-    const te = thoughtEffectTable(all).filter((r) => r.daysWith > 0);
-    if (te.length) {
-      body.append(h("section", { class: "card" },
-        h("h2", {}, "Thoughts of the day"),
-        h("p", { class: "muted" }, `Days with a thought on each topic, compared with days with a thought on another topic. Numbers appear once a topic has ${MIN_TAG_DAYS} days.`),
-        h("table", { class: "table" },
-          h("thead", {}, h("tr", {}, ...["Topic", "Days", "Looks at", "With this topic", "With others", "Mood with / without"].map((c) => h("th", {}, c)))),
-          h("tbody", {}, ...te.map((r) => {
-            const enough = r.daysWith >= MIN_TAG_DAYS && r.daysWithout >= MIN_TAG_DAYS;
-            const f = (v?: number) => (v === undefined || !enough ? "…" : v.toFixed(1));
-            return h("tr", {}, h("td", {}, r.topic), h("td", {}, String(r.daysWith)), h("td", {}, r.outcome ?? "Mood only"),
-              h("td", {}, r.outcome ? f(r.withMean) : ""), h("td", {}, r.outcome ? f(r.withoutMean) : ""), h("td", {}, `${f(r.moodWith)} / ${f(r.moodWithout)}`));
-          })),
-        ),
-      ));
-    }
-
     // The numbers behind the charts.
     body.append(h("details", { class: "card" },
       h("summary", {}, h("h2", {}, "See the numbers")),
@@ -209,7 +187,6 @@ export function insightsView(page: HTMLElement, app: App) {
   range.addEventListener("change", draw);
   stageSel.addEventListener("change", draw);
   showStages.addEventListener("change", draw);
-  skipLate.addEventListener("change", draw);
   draw();
   let t: number | undefined;
   const onResize = () => { clearTimeout(t); t = window.setTimeout(() => (page.isConnected ? draw() : window.removeEventListener("resize", onResize)), 150); };
@@ -283,4 +260,29 @@ function tagEffects(entries: RatedEntry[]): Bar[] {
     out.push({ label: `${t} (${w.length} days)`, value: d.diff, note: `Without adjusting for weekends: ${(d.raw >= 0 ? "+" : "") + d.raw.toFixed(1)}. ${w.length} days with, ${wo.length} without.` });
   }
   return out.sort((a, b) => b.value - a.value).slice(0, 14);
+}
+
+type Found = ReturnType<typeof insightsFor>[number];
+
+/** Findings as short titles: good things on the left, things to watch on the right, the rest below. Details open in a pop-up. */
+function insightColumns(found: Found[]): HTMLElement {
+  const item = (i: Found) => h("li", { class: "insight " + i.tone },
+    h("button", { class: "insight-title", onclick: () => showModal(i.title, "insight-modal", [
+      h("div", { class: "thought-kicker" }, i.group),
+      h("h2", {}, i.title),
+      h("p", {}, i.detail),
+      h("p", { class: "muted small" }, `Based on ${i.days} days.`)]) },
+      h("span", { class: "insight-icon", "aria-hidden": "true" }, i.tone === "up" ? "▲" : i.tone === "down" ? "▼" : i.tone === "care" ? "♡" : "●"),
+      h("span", {}, i.title)));
+  const col = (title: string, list: Found[], empty: string) => h("div", {},
+    h("h3", { class: "col-head" }, title),
+    list.length ? h("ul", { class: "insights" }, ...list.map(item)) : h("p", { class: "muted small" }, empty));
+  const up = found.filter((i) => i.tone === "up"), down = found.filter((i) => i.tone === "down");
+  const other = found.filter((i) => i.tone !== "up" && i.tone !== "down");
+  return h("div", {},
+    h("div", { class: "insight-cols" },
+      col("Goes with better days", up.slice(0, 10), "Nothing clear yet."),
+      col("Goes with harder days", down.slice(0, 10), "Nothing clear yet.")),
+    other.length ? col("Other patterns", other.slice(0, 8), "") : "",
+    h("p", { class: "fine" }, "Press a finding to see the numbers behind it."));
 }

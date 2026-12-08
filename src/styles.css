@@ -306,3 +306,18 @@ textarea.prompt::placeholder { color: #a39a8c; font-style: italic; font-family: 
 .entry-row .entry { width: 100%; padding-right: 56px; }
 .bulb { position: absolute; top: 10px; right: 10px; width: 36px; height: 36px; padding: 0; border-radius: 50%; font-size: 17px; line-height: 1; background: transparent; border: 1px solid transparent; opacity: 0.75; }
 .bulb:hover, .bulb:focus-visible { opacity: 1; background: var(--surface-2); border-color: var(--line); }
+input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); }
+.insight-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+@media (max-width: 820px) { .insight-cols { grid-template-columns: 1fr; } }
+.col-head { font-size: 13px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin: 0 0 6px; font-weight: 600; }
+.insight-cols + div .col-head { margin-top: 18px; }
+.insight-title { display: flex; gap: 10px; align-items: flex-start; width: 100%; text-align: left; border: none; background: none; padding: 4px 6px; border-radius: 8px; font: inherit; color: inherit; cursor: pointer; }
+.insight-title:hover, .insight-title:focus-visible { background: var(--surface-2); }
+.insights .insight { padding: 4px 0; }
+.insight-modal h2 { font-family: Georgia, serif; font-weight: 500; font-size: 20px; margin: 6px 0 10px; }
+.insight-modal { background: var(--surface); border-radius: 14px; padding: 22px 24px; }
+label.check.block { display: flex; margin: 8px 0; }
+.report-modal, .setup { background: var(--surface); border-radius: 14px; padding: 22px 24px; max-width: 620px; }
+.report-modal h2, .setup h2 { font-family: Georgia, serif; font-weight: 500; font-size: 21px; margin: 0 0 8px; }
+.report-modal .row-start { flex-wrap: wrap; }
+.people-form select { min-width: 240px; }

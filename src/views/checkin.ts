@@ -1,9 +1,10 @@
 import type { App } from "../main";
 import { CheckIn, todayISO } from "../model";
-import { GAD7, PHQ9, QUESTIONNAIRES, Questionnaire, SWLS, band, score } from "../questionnaires";
+import { DIFFICULTY, DIFFICULTY_QUESTION, GAD7, PHQ9, QUESTIONNAIRES, Questionnaire, SWLS, band, score } from "../questionnaires";
 import { lineChart } from "../charts";
 import { dateToNum } from "../stats";
 import { h, prettyDate, toast } from "../ui";
+import { showReportDialog } from "../report";
 
 /** Crisis resources. Shown at once whenever PHQ-9 item 9 is above "not at all". */
 export function crisisBox(): HTMLElement {
@@ -25,6 +26,7 @@ export function checkinView(page: HTMLElement, app: App) {
     phq9: new Array(9).fill(undefined),
     gad7: new Array(7).fill(undefined),
   };
+  const difficulty: Record<string, number | undefined> = {};
   const date = h("input", { type: "date", value: todayISO(), max: todayISO() });
   const note = h("textarea", { rows: 2, placeholder: "Optional: how has this month been?" });
   const safety = h("div", { hidden: true }, crisisBox());
@@ -55,11 +57,22 @@ export function checkinView(page: HTMLElement, app: App) {
       return q.key === "phq9" && i === 8 ? [item, safety] : [item];
     });
     update();
+    const diff = q.difficulty ? h("div", { class: "q-item" },
+      h("p", {}, DIFFICULTY_QUESTION),
+      h("div", { class: "q-options", role: "radiogroup", "aria-label": DIFFICULTY_QUESTION },
+        ...DIFFICULTY.map((o) => {
+          const b = h("button", { type: "button", onclick: () => {
+            difficulty[q.key] = o.value;
+            b.parentElement!.querySelectorAll("button").forEach((x) => x.classList.toggle("on", x === b));
+          } }, o.label);
+          return b;
+        }))) : "";
     return h("details", { class: "card q", open: true },
       h("summary", {}, h("h2", {}, q.title), total),
       h("p", { class: "muted" }, q.intro),
       ...items,
-      h("p", { class: "fine" }, q.source + ". For your own reflection, not a diagnosis."),
+      diff,
+      h("p", { class: "fine" }, q.source + ". A validated screening questionnaire, in its published wording. A diagnosis needs a professional."),
     );
   };
 
@@ -68,7 +81,11 @@ export function checkinView(page: HTMLElement, app: App) {
     let any = false;
     for (const q of QUESTIONNAIRES) {
       const a = answers[q.key];
-      if (a.every((x) => x !== undefined)) { entry[q.key] = a as number[]; any = true; }
+      if (a.every((x) => x !== undefined)) {
+        entry[q.key] = a as number[]; any = true;
+        if (q.key === "phq9") entry.phq9Difficulty = difficulty.phq9;
+        if (q.key === "gad7") entry.gad7Difficulty = difficulty.gad7;
+      }
       else if (a.some((x) => x !== undefined)) return toast(`Please finish "${q.title}" or leave it fully blank.`, "error");
     }
     if (!any) return toast("Answer at least one of the three questionnaires.", "error");
@@ -96,7 +113,8 @@ export function checkinView(page: HTMLElement, app: App) {
   page.append(
     h("h1", {}, "Monthly check-in"),
     latest?.phq9 && latest.phq9[8] > 0 ? h("div", {}, h("p", { class: "muted" }, `In your last check-in (${prettyDate(latest.date)}) you mentioned thoughts of self-harm.`), crisisBox()) : "",
-    h("p", { class: "lede" }, "Three short, well studied questionnaires. Doing them once a month gives your daily scores a steady reference point. Each one is optional."),
+    h("p", { class: "lede" }, "Three short, well studied questionnaires, in their published wording. Doing them once a month gives your daily scores a steady reference point. Each one is optional."),
+    h("div", { class: "row-start" }, h("button", { onclick: () => showReportDialog(app) }, "Export a report for a psychologist")),
     history.length > 1 ? h("section", { class: "card" }, h("h2", {}, "Your scores over time"), charts) : "",
     h("div", { class: "field inline" }, h("label", {}, "Date"), date),
     block(SWLS), block(PHQ9), block(GAD7),

@@ -1,10 +1,10 @@
 import type { App } from "../main";
 import { ENERGY, FAMILY, FRIENDS, MOOD_DAY, MOOD_MORNING, PARTNER, PRESENT, RUSHED, SLEEP_QUALITY, STRESS, WORKLOAD } from "../anchors";
-import { DayEntry, TIME_TOGETHER, daysLate, exerciseMinutes, todayISO } from "../model";
+import { DayEntry, TIME_TOGETHER, currentPeople, daysLate, partnerWord, todayISO } from "../model";
 import { addDays, dateToNum } from "../stats";
 import { pickThought, thoughtById } from "../thoughts";
-import { describeTimeUse, exerciseCategoryFor, parseTimeUse } from "../timeuse";
-import { choice, h, prettyDate, tagInput, toast } from "../ui";
+import { describeTimeUse, parseTimeUse } from "../timeuse";
+import { choice, h, prettyDate, showModal, tagInput, toast } from "../ui";
 import { lastRead, pickFolder, setTimeUseFolder, syncTimeUse, timeUseFolder } from "../timeusefolder";
 
 const MORNING_KEYS: (keyof DayEntry)[] = ["morningMood", "sleepQuality"];
@@ -52,15 +52,17 @@ export function todayView(page: HTMLElement, app: App, dateArg?: string) {
   // Morning: sleep hours.
 
   // Evening: time together, and what the time use line says about it.
+  const ppl = currentPeople();
+  const pw = partnerWord();
   const timeOptions = TIME_TOGETHER.map((t, i) => ({ value: i, label: t.label }));
-  const tu = parseTimeUse(draft.timeUse);
   // Hints under each "Time with" question, redrawn when the time use changes.
   const hints = new Map<string, HTMLElement>();
   const drawHints = () => {
     const t = parseTimeUse(draft.timeUse);
     for (const [who, el] of hints) {
-      const listed = t && (t.with[who] !== undefined || t.withNone || Object.keys(t.with).length > 0);
-      el.textContent = listed ? `From your time audit: ${(t!.with[who] ?? 0).toFixed(1)} h. The analysis uses this number.` : "";
+      const v = t ? (who === "gf" ? t.with.gf ?? t.with.bf ?? t.with.partner : t.with[who]) : undefined;
+      const listed = t && (v !== undefined || t.withNone || Object.keys(t.with).length > 0);
+      el.textContent = listed ? `From your time audit: ${(v ?? 0).toFixed(1)} h. The analysis uses this number.` : "";
       el.hidden = !listed;
     }
   };
@@ -69,12 +71,6 @@ export function todayView(page: HTMLElement, app: App, dateArg?: string) {
     hints.set(who, el);
     return el;
   };
-  const ex = exerciseMinutes(draft);
-  const exerciseLine = h("p", { class: "derived" },
-    ex !== undefined
-      ? `Exercise: ${ex} minutes, from your time use line${tu && exerciseCategoryFor(tu) ? ` (${exerciseCategoryFor(tu)})` : ""}.`
-      : "Exercise minutes are filled in from your time use line once you run time_audit.");
-
   // Evening: the time use audit. The skill is run in Claude at the end of the day;
   // Update time audit reads the Drive folder (asking for it the first time).
   let folder = timeUseFolder(app.handle);
@@ -182,7 +178,7 @@ export function todayView(page: HTMLElement, app: App, dateArg?: string) {
       h("button", { class: "icon", "aria-label": "Next day", disabled: date >= todayISO(), onclick: () => goTo(addDays(date, 1)) }, "›"),
       picker,
     ),
-    lates.length ? h("div", { class: "late-note" }, lates.join(" · ") + ". Entries written days later are less reliable, so the Insights page can leave them out.") : "",
+    lates.length ? h("div", { class: "late-note" }, lates.join(" · ") + ". Entries written days later are less reliable.") : "",
     due && app.log.entries.length >= 7 ? h("div", { class: "notice" },
       lastCheck ? "It has been a month since your last check-in." : "You haven't done a monthly check-in yet.",
       h("button", { class: "link inline", onclick: () => app.go("checkin") }, "Do it now"), " It takes about 5 minutes.") : "",
@@ -204,7 +200,6 @@ export function todayView(page: HTMLElement, app: App, dateArg?: string) {
     ),
     h("section", { class: "card" },
       h("h2", {}, "What happened"),
-      exerciseLine,
       field("Hobbies and activities", "press Enter after each", tagInput({ value: draft.activities, known: knownTags(app, "activities"), placeholder: "climbing, guitar, reading", onChange: (v) => { draft.activities = v; touch(); } })),
       field("High point", null, text("highPoint", "The best moment of the day")),
       field("Low point", null, text("lowPoint", "The hardest moment of the day")),
@@ -215,14 +210,20 @@ export function todayView(page: HTMLElement, app: App, dateArg?: string) {
       h("p", { class: "hint block" }, "From the time_audit skill in Claude, run at the end of the day while you fill this in."),
       tuBox,
     ),
-    h("section", { class: "card" },
+    !ppl.partner && !ppl.friends && !ppl.family ? "" : h("section", { class: "card" },
       h("h2", {}, "People"),
-      field("With my girlfriend, things felt…", null, rate("partner", "Relationship with girlfriend", PARTNER)),
-      field("Time with my girlfriend", null, h("div", {}, rate("partnerTime", "Time with girlfriend", timeOptions), fromTimeUse("gf"))),
-      field("With friends, things felt…", null, rate("friends", "Relationships with friends", FRIENDS)),
-      field("Time with friends", null, h("div", {}, rate("friendsTime", "Time with friends", timeOptions), fromTimeUse("friends"))),
-      field("With my family, things felt…", null, rate("family", "Relationships with family", FAMILY)),
-      field("Time with my family", null, h("div", {}, rate("familyTime", "Time with family", timeOptions), fromTimeUse("family"))),
+      ...(ppl.partner ? [
+        field(`With my ${pw}, things felt…`, null, rate("partner", `Relationship with ${pw}`, PARTNER)),
+        field(`Time with my ${pw}`, null, h("div", {}, rate("partnerTime", `Time with ${pw}`, timeOptions), fromTimeUse("gf"))),
+      ] : []),
+      ...(ppl.friends ? [
+        field("With friends, things felt…", null, rate("friends", "Relationships with friends", FRIENDS)),
+        field("Time with friends", null, h("div", {}, rate("friendsTime", "Time with friends", timeOptions), fromTimeUse("friends"))),
+      ] : []),
+      ...(ppl.family ? [
+        field("With my family, things felt…", null, rate("family", "Relationships with family", FAMILY)),
+        field("Time with my family", null, h("div", {}, rate("familyTime", "Time with family", timeOptions), fromTimeUse("family"))),
+      ] : []),
     ),
     h("section", { class: "card" }, h("h2", {}, "Journal"), journal),
     h("div", { class: "save-bar" }, status, thoughtLink, h("div", { class: "spacer" }), delBtn, saveBtn),
@@ -266,15 +267,8 @@ export function todayView(page: HTMLElement, app: App, dateArg?: string) {
 export function showThought(id: string | undefined) {
   const t = thoughtById(id);
   if (!t) return;
-  const close = () => { overlay.remove(); window.removeEventListener("keydown", onKey); };
-  const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") close(); };
-  const overlay = h("div", { class: "modal-back", onclick: (e: Event) => { if (e.target === overlay) close(); } },
-    h("div", { class: "modal thought", role: "dialog", "aria-modal": "true", "aria-label": "Thought for the day" },
-      h("div", { class: "thought-kicker" }, "Thought for the day"),
-      h("p", { class: "thought-text" }, t.text),
-      h("p", { class: "thought-source" }, t.source),
-      h("div", { class: "row-end" }, h("button", { class: "primary", onclick: close }, "Close"))));
-  window.addEventListener("keydown", onKey);
-  document.body.append(overlay);
-  (overlay.querySelector("button.primary") as HTMLButtonElement).focus();
+  showModal("Thought for the day", "thought", [
+    h("div", { class: "thought-kicker" }, "Thought for the day"),
+    h("p", { class: "thought-text" }, t.text),
+    h("p", { class: "thought-source" }, t.source)]);
 }
