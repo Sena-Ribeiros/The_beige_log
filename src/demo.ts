@@ -58,7 +58,6 @@ export function demoLog(days = 300): BeigeLog {
     const e: DayEntry = {
       date,
       morningMood: r() < 0.85 ? morning : undefined,
-      sleepHours: sleep,
       sleepQuality: clamp(3 + (sleep - 7) * 0.6 + gauss() * 0.6, 1, 5),
       thoughtId: THOUGHTS[Math.floor(r() * THOUGHTS.length)].id,
       mood,

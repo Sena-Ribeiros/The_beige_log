@@ -1,13 +1,13 @@
 import type { App } from "../main";
 import { ENERGY, FRIENDS, MOOD_DAY, MOOD_MORNING, PARTNER, PRESENT, RUSHED, SLEEP_QUALITY, STRESS, WORKLOAD } from "../anchors";
-import { DayEntry, TIME_TOGETHER, daysLate, exerciseMinutes, todayISO } from "../model";
+import { DayEntry, TIME_TOGETHER, daysLate, sleepHoursOf, exerciseMinutes, todayISO } from "../model";
 import { addDays, dateToNum } from "../stats";
 import { pickThought, thoughtById } from "../thoughts";
 import { describeTimeUse, exerciseCategoryFor, parseTimeUse } from "../timeuse";
 import { choice, h, prettyDate, tagInput, toast } from "../ui";
 import { lastRead, syncTimeUse, timeUseFolder } from "../timeusefolder";
 
-const MORNING_KEYS: (keyof DayEntry)[] = ["morningMood", "sleepHours", "sleepQuality"];
+const MORNING_KEYS: (keyof DayEntry)[] = ["morningMood", "sleepQuality"];
 const EVENING_KEYS: (keyof DayEntry)[] = ["mood", "energy", "stress", "present", "rushed", "workload", "partner", "partnerTime", "friends", "friendsTime", "highPoint", "lowPoint", "journal"];
 
 function knownTags(app: App, field: "activities" | "tags"): string[] {
@@ -50,8 +50,11 @@ export function todayView(page: HTMLElement, app: App, dateArg?: string) {
   };
 
   // Morning: sleep hours.
-  const sleep = h("input", { type: "number", min: 0, max: 16, step: 0.25, value: draft.sleepHours ?? "", placeholder: "7.5", class: "short" });
-  sleep.addEventListener("input", () => { draft.sleepHours = sleep.value === "" ? undefined : Number(sleep.value); touch(); });
+  // Hours slept come from this day's time audit line (its day starts at the Sleep event).
+  const slept = sleepHoursOf(draft);
+  const sleepLine = h("p", { class: "derived" }, slept !== undefined
+    ? `Slept ${slept.toFixed(1)} h last night${parseTimeUse(draft.timeUse) ? ", from your time audit" : ""}.`
+    : "Hours slept are read from this evening's time audit.");
 
   // Evening: time together, and what the time use line says about it.
   const timeOptions = TIME_TOGETHER.map((t, i) => ({ value: i, label: t.label }));
@@ -140,7 +143,7 @@ export function todayView(page: HTMLElement, app: App, dateArg?: string) {
     dirty = false;
     toast(app.handle.demo ? "Saved in the demo (not written to disk)" : "Saved");
     app.go("today", date);
-    if (newThought) setTimeout(() => document.querySelector(".thought")?.scrollIntoView({ behavior: "smooth", block: "center" }), 50);
+    if (newThought) showThought(draft.thoughtId);
   } }, "Save");
 
   const delBtn = existing ? h("button", { class: "danger quiet", onclick: async () => {
@@ -159,15 +162,9 @@ export function todayView(page: HTMLElement, app: App, dateArg?: string) {
   const picker = h("input", { type: "date", value: date, max: todayISO() });
   picker.addEventListener("change", () => { if (picker.value && !goTo(picker.value)) picker.value = date; });
 
-  const thought = thoughtById(draft.thoughtId);
-  const thoughtCard = thought
-    ? h("section", { class: "thought" },
-        h("div", { class: "thought-kicker" }, "Thought for the day"),
-        h("p", { class: "thought-text" }, thought.text),
-        h("p", { class: "thought-source" }, thought.source))
-    : date === todayISO()
-      ? h("p", { class: "thought-pending" }, "Save your morning check-in to see today's thought.")
-      : null;
+  const thoughtLink = thoughtById(draft.thoughtId)
+    ? h("button", { class: "link", onclick: () => showThought(draft.thoughtId) }, "Thought for the day")
+    : null;
 
   const lastCheck = [...app.log.checkins].sort((a, b) => b.date.localeCompare(a.date))[0];
   const due = !lastCheck || dateToNum(todayISO()) - dateToNum(lastCheck.date) >= 30;
@@ -188,11 +185,8 @@ export function todayView(page: HTMLElement, app: App, dateArg?: string) {
     h("section", { class: "card morning" },
       h("h2", {}, h("span", { class: "part-icon", "aria-hidden": "true" }, "☀"), "Morning"),
       field("How did you wake up feeling?", null, rate("morningMood", "Mood on waking", MOOD_MORNING)),
-      h("div", { class: "two" },
-        field("Hours slept last night", null, sleep),
-        field("Sleep quality", null, rate("sleepQuality", "Sleep quality", SLEEP_QUALITY)),
-      ),
-      thoughtCard,
+      field("Sleep quality", null, rate("sleepQuality", "Sleep quality", SLEEP_QUALITY)),
+      sleepLine,
     ),
 
     h("section", { class: "card" },
@@ -225,7 +219,7 @@ export function todayView(page: HTMLElement, app: App, dateArg?: string) {
       tuBox,
     ),
     h("section", { class: "card" }, h("h2", {}, "Journal"), journal),
-    h("div", { class: "save-bar" }, status, h("div", { class: "spacer" }), delBtn, saveBtn),
+    h("div", { class: "save-bar" }, status, thoughtLink, h("div", { class: "spacer" }), delBtn, saveBtn),
   );
 
   // The folder is read only when you press Update, never by itself.
@@ -253,4 +247,21 @@ export function todayView(page: HTMLElement, app: App, dateArg?: string) {
   window.addEventListener("keydown", onKey);
   new MutationObserver((_, obs) => { if (!page.isConnected) { window.removeEventListener("keydown", onKey); obs.disconnect(); } })
     .observe(document.body, { childList: true, subtree: true });
+}
+
+/** The thought for the day, in a pop-up window over the page. */
+export function showThought(id: string | undefined) {
+  const t = thoughtById(id);
+  if (!t) return;
+  const close = () => { overlay.remove(); window.removeEventListener("keydown", onKey); };
+  const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") close(); };
+  const overlay = h("div", { class: "modal-back", onclick: (e: Event) => { if (e.target === overlay) close(); } },
+    h("div", { class: "modal thought", role: "dialog", "aria-modal": "true", "aria-label": "Thought for the day" },
+      h("div", { class: "thought-kicker" }, "Thought for the day"),
+      h("p", { class: "thought-text" }, t.text),
+      h("p", { class: "thought-source" }, t.source),
+      h("div", { class: "row-end" }, h("button", { class: "primary", onclick: close }, "Close"))));
+  window.addEventListener("keydown", onKey);
+  document.body.append(overlay);
+  (overlay.querySelector("button.primary") as HTMLButtonElement).focus();
 }

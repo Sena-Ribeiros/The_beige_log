@@ -299,3 +299,7 @@ textarea.prompt::placeholder { color: #a39a8c; font-style: italic; font-family: 
 .week-rows dt { color: var(--muted); }
 .week-rows dd { margin: 0; }
 .week p.small { font-size: 13.5px; margin: 0 0 8px; }
+.modal-back { position: fixed; inset: 0; background: rgba(60, 48, 36, 0.35); display: flex; align-items: center; justify-content: center; z-index: 50; padding: 24px; }
+.modal { max-width: 560px; width: 100%; box-shadow: 0 12px 40px rgba(60, 48, 36, 0.25); }
+.modal.thought { margin: 0; border-left: none; border-radius: 14px; padding: 22px 24px; background: #fffaf1; }
+.modal .row-end { margin-top: 16px; }

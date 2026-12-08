@@ -1,6 +1,6 @@
 import type { App } from "../main";
 import { ENERGY, MOOD_DAY, anchorLabel } from "../anchors";
-import { DayEntry, RatedEntry, isLate, isRated, todayISO } from "../model";
+import { DayEntry, RatedEntry, isLate, isRated, sleepHoursOf, todayISO } from "../model";
 import { Bar, barChart, moodTimeline, quadrantChart } from "../charts";
 import { EARLY_WARNING_TEXT, MIN_CORR_DAYS, MIN_TAG_DAYS, allFactors, earlyWarningState, factorPairs, insightsFor, thoughtEffectTable } from "../insights";
 import { Dynamics, addDays, dynamicsOf, inStage, mean, pearson, periodsOf, sortedEntries, stagesOf, stratifiedDiff } from "../stats";
@@ -201,7 +201,7 @@ export function insightsView(page: HTMLElement, app: App) {
         h("thead", {}, h("tr", {}, ...["Date", "Morning", "Mood", "Energy", "Stress", "Present", "Rushed", "Sleep h", "Work", "Written"].map((c) => h("th", {}, c)))),
         h("tbody", {}, ...[...entries].reverse().slice(0, 120).map((e) => h("tr", {},
           h("td", {}, e.date),
-          ...[e.morningMood, e.mood, e.energy, e.stress, e.present, e.rushed, e.sleepHours, e.workload].map((v) => h("td", {}, v === undefined ? "" : String(v))),
+          ...[e.morningMood, e.mood, e.energy, e.stress, e.present, e.rushed, sleepHoursOf(e), e.workload].map((v) => h("td", {}, v === undefined ? "" : String(v))),
           h("td", {}, isLate(e) ? "later" : ""))))),
     ));
   };

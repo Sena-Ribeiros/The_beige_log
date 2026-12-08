@@ -3,7 +3,7 @@
 // and 10 without for tags) and says how many days it is based on.
 // These are patterns, not proof of cause.
 
-import { BeigeLog, DayEntry, FACTORS, Factor, RatedEntry, exerciseMinutes, friendsHours, partnerHours, timeUseFactors } from "./model";
+import { BeigeLog, DayEntry, FACTORS, Factor, RatedEntry, exerciseMinutes, friendsHours, partnerHours, sleepHoursOf, timeUseFactors } from "./model";
 import { addDays, dateToNum, dynamicsOf, inStage, mean, pValueForR, pearson, periodsOf, rollingDynamics, stagesOf, stratifiedDiff, welch } from "./stats";
 import { THOUGHTS, ThoughtTopic, thoughtById } from "./thoughts";
 
@@ -145,8 +145,8 @@ function morningToEvening(entries: RatedEntry[], out: Insight[]) {
 }
 
 function sleepThreshold(entries: RatedEntry[], out: Insight[]) {
-  const short = entries.filter((e) => typeof e.sleepHours === "number" && e.sleepHours < 6.5);
-  const enough = entries.filter((e) => typeof e.sleepHours === "number" && e.sleepHours >= 7);
+  const short = entries.filter((e) => (sleepHoursOf(e) ?? 99) < 6.5);
+  const enough = entries.filter((e) => (sleepHoursOf(e) ?? -1) >= 7);
   if (short.length < MIN_TAG_DAYS || enough.length < MIN_TAG_DAYS) return;
   const t = welch(short.map((e) => e.mood), enough.map((e) => e.mood));
   if (!t || t.p > 0.05 || Math.abs(t.diff) < 0.5) return;
@@ -240,7 +240,7 @@ export const THOUGHT_OUTCOMES: Partial<Record<ThoughtTopic, { label: string; get
     get: (e) => { const a = friendsHours(e), b = partnerHours(e); return a === undefined && b === undefined ? undefined : (a ?? 0) + (b ?? 0); },
     betterHigh: true,
   },
-  sleep: { label: "Hours slept that night", get: (e, all) => all.get(addDays(e.date, 1))?.sleepHours, betterHigh: true },
+  sleep: { label: "Hours slept that night", get: (e, all) => { const n = all.get(addDays(e.date, 1)); return n ? sleepHoursOf(n) : undefined; }, betterHigh: true },
   time: { label: "Feeling rushed", get: (e) => e.rushed, betterHigh: false },
 };
 

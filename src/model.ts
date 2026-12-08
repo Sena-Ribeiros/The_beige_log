@@ -16,7 +16,7 @@ export interface DayEntry {
 
   // Morning
   morningMood?: number; // 1 to 10, how you woke up feeling
-  sleepHours?: number; // hours slept last night
+  sleepHours?: number; // hours slept last night, typed by hand in older entries; now read from the time use line (see sleepHoursOf)
   sleepQuality?: number; // 1 to 5
   thoughtId?: string; // the thought of the day that was shown
 
@@ -225,6 +225,18 @@ export function friendsHours(e: DayEntry): number | undefined {
   return e.friendsTime === undefined ? undefined : TIME_TOGETHER[e.friendsTime]?.hours;
 }
 
+/**
+ * Hours slept the night before this day. The time audit's day starts at the Sleep
+ * event, so the Sleep share of this day's time use line is last night's sleep.
+ * Hours typed by hand in older entries are used when there is no line.
+ */
+export function sleepHoursOf(e: DayEntry): number | undefined {
+  const t = parseTimeUse(e.timeUse);
+  const fromAudit = t ? categoryHours(t, "Sleep") : undefined;
+  if (fromAudit !== undefined) return Math.round(fromAudit * 100) / 100;
+  return typeof e.sleepHours === "number" ? e.sleepHours : undefined;
+}
+
 /** Minutes of exercise, read from the time use line (the category chosen as exercise). */
 export function exerciseMinutes(e: DayEntry): number | undefined {
   const t = parseTimeUse(e.timeUse);
@@ -244,7 +256,7 @@ export interface Factor {
 const field = (key: keyof DayEntry) => (e: DayEntry) => (typeof e[key] === "number" ? (e[key] as number) : undefined);
 
 export const FACTORS: Factor[] = [
-  { key: "sleepHours", label: "Sleep hours", get: field("sleepHours") },
+  { key: "sleepHours", label: "Sleep hours", get: sleepHoursOf },
   { key: "sleepQuality", label: "Sleep quality", get: field("sleepQuality") },
   { key: "morningMood", label: "Mood on waking", get: field("morningMood") },
   { key: "energy", label: "Energy", get: field("energy") },
