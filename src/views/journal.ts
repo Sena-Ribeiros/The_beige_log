@@ -49,7 +49,19 @@ export function journalView(page: HTMLElement, app: App) {
   page.append(
     h("h1", {}, "Journal"),
     h("div", { class: "filters" }, search, stageSel, h("span", { class: "muted" }, `${app.log.entries.length} days logged`)),
+    reviewsCard(app),
     list,
   );
   draw();
+}
+
+/** The time use reviews from the audit skill, newest first, kept in the log. */
+function reviewsCard(app: App) {
+  const reviews = [...(app.log.reviews ?? [])].sort((a, b) => b.end.localeCompare(a.end) || b.start.localeCompare(a.start));
+  if (!reviews.length) return "";
+  return h("details", { class: "card reviews" },
+    h("summary", {}, h("strong", {}, "Time use reviews"), h("span", { class: "muted" }, ` ${reviews.length} from the time_audit skill`)),
+    ...reviews.map((r) => h("details", { class: "analysis review" },
+      h("summary", {}, `${r.title}: ${prettyDate(r.start)} to ${prettyDate(r.end)}`),
+      h("div", { class: "analysis-text" }, r.text))));
 }

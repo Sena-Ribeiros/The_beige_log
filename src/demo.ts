@@ -73,6 +73,7 @@ export function demoLog(days = 300): BeigeLog {
       highPoint: mood >= 7 ? ["Long walk by the river", "Great climbing session", "Dinner with friends", "A paper finally clicked"][Math.floor(r() * 4)] : undefined,
       lowPoint: mood <= 4 ? ["Couldn't focus at all", "Argument over nothing", "Felt tired all day", "Experiment failed again"][Math.floor(r() * 4)] : undefined,
       timeUse: i < days - 1 ? timeUse : undefined,
+      timeUseAnalysis: i < days - 1 && i > days - 15 ? "Made-up analysis for the demo. A typical day: most waking time went to the PhD, with a short block of hobby time in the evening." : undefined,
       morningAt: at(0, 8),
       eveningAt: at(late, 22),
       updatedAt: at(late, 22),
@@ -94,5 +95,11 @@ export function demoLog(days = 300): BeigeLog {
     { date: addDays(start, 160), swls: [5, 5, 6, 5, 4], phq9: [0, 0, 1, 1, 0, 0, 0, 0, 0], gad7: [1, 1, 0, 0, 0, 1, 0] },
     { date: addDays(start, 230), swls: [4, 5, 5, 5, 4], phq9: [1, 1, 1, 1, 1, 0, 1, 0, 0], gad7: [2, 1, 2, 1, 0, 1, 1] },
   );
+  const lastMonday = (() => { let d = addDays(end, -7); while (new Date(d + "T12:00:00").getDay() !== 1) d = addDays(d, -1); return d; })();
+  log.reviews = [{
+    start: lastMonday, end: addDays(lastMonday, 6), title: "Full week",
+    text: "Made-up review for the demo.\n\nAbout 38 hours went to the PhD over the week, a little more than usual, and evenings were short. Sleep held at around 7 hours.",
+    updatedAt: new Date().toISOString(),
+  }];
   return log;
 }

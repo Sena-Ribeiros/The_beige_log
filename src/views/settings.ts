@@ -12,7 +12,7 @@ export function settingsView(page: HTMLElement, app: App) {
     if (!lastRead) { status.textContent = "Not read yet."; return; }
     status.textContent = lastRead.error
       ? `Could not read the folder: ${lastRead.error}`
-      : `Last read ${lastRead.at.toLocaleTimeString()}: ${lastRead.files} files, ${lastRead.days} days, ${lastRead.changed} updated.`;
+      : `Last read ${lastRead.at.toLocaleTimeString()}: ${lastRead.files} files, ${lastRead.days} days, ${lastRead.reviews} reviews, ${lastRead.changed} updated.`;
   };
   showStatus();
 
@@ -20,7 +20,7 @@ export function settingsView(page: HTMLElement, app: App) {
     const n = await syncTimeUse(app.log, app.handle);
     if (n) await app.persist();
     showStatus();
-    toast(lastRead?.error ? "Could not read the folder" : n ? `${n} days updated from the folder` : "Everything is up to date", lastRead?.error ? "error" : "ok");
+    toast(lastRead?.error ? "Could not read the folder" : n ? `${n} items updated from the folder` : "Everything is up to date", lastRead?.error ? "error" : "ok");
   };
 
   // Which time use category counts as exercise.

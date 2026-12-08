@@ -37,8 +37,9 @@ export interface DayEntry {
   lowPoint?: string;
   journal?: string;
 
-  // Pasted the next morning from the time use audit skill
-  timeUse?: string;
+  // From the time use audit skill, run at the end of the day
+  timeUse?: string; // the one-line summary
+  timeUseAnalysis?: string; // the skill's analysis of the day, kept here so it survives if the Drive file is deleted
 
   // When each part was first written, and the last edit
   morningAt?: string;
@@ -108,7 +109,17 @@ export interface BeigeLog {
   entries: DayEntry[];
   events: LifeEvent[];
   checkins: CheckIn[];
+  reviews?: TimeUseReview[];
   settings?: LogSettings;
+}
+
+/** A start of week, work week or full week review written by the time use audit skill. */
+export interface TimeUseReview {
+  start: string; // YYYY-MM-DD
+  end: string; // YYYY-MM-DD
+  title: string;
+  text: string;
+  updatedAt: string;
 }
 
 export interface LogSettings {
@@ -148,6 +159,7 @@ export function parseLog(text: string): BeigeLog {
     entries: (log.entries ?? []).map(upgradeEntry),
     events: log.events ?? [],
     checkins: log.checkins ?? [],
+    reviews: log.reviews ?? [],
     settings: log.settings ?? {},
   };
 }
@@ -168,6 +180,7 @@ export function serialiseLog(log: BeigeLog): string {
     entries: [...log.entries].sort((a, b) => a.date.localeCompare(b.date)),
     events: [...log.events].sort((a, b) => a.date.localeCompare(b.date)),
     checkins: [...log.checkins].sort((a, b) => a.date.localeCompare(b.date)),
+    reviews: [...(log.reviews ?? [])].sort((a, b) => a.end.localeCompare(b.end) || a.start.localeCompare(b.start)),
   };
   return JSON.stringify(sorted, null, 1);
 }

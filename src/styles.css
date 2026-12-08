@@ -284,3 +284,10 @@ button.small.on { background: var(--surface-2); font-weight: 600; }
 .analysis summary { cursor: pointer; color: var(--accent); font-size: 13.5px; margin-bottom: 8px; }
 .analysis-text { white-space: pre-wrap; font-size: 13.5px; line-height: 1.55; background: var(--surface-2); border-radius: 9px; padding: 12px 14px; }
 code { font-family: Consolas, "Cascadia Mono", Menlo, monospace; font-size: 0.92em; background: var(--surface-2); padding: 1px 5px; border-radius: 4px; }
+textarea.prompt::placeholder { color: #a39a8c; font-style: italic; font-family: "Segoe UI", system-ui, sans-serif; }
+.row-end { display: flex; justify-content: flex-end; margin-top: 8px; }
+.analysis.review summary { font-weight: 600; }
+.analysis + .analysis { margin-top: 8px; }
+.reviews > summary { cursor: pointer; list-style: none; }
+.reviews > summary::-webkit-details-marker { display: none; }
+.reviews[open] > summary { margin-bottom: 12px; }

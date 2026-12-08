@@ -1,11 +1,11 @@
 import type { App } from "../main";
 import { ENERGY, FRIENDS, MOOD_DAY, MOOD_MORNING, PARTNER, PRESENT, RUSHED, SLEEP_QUALITY, STRESS, WORKLOAD } from "../anchors";
-import { DayEntry, TIME_TOGETHER, daysLate, exerciseMinutes, todayISO } from "../model";
+import { DayEntry, TIME_TOGETHER, TimeUseReview, daysLate, exerciseMinutes, todayISO } from "../model";
 import { addDays, dateToNum } from "../stats";
 import { pickThought, thoughtById } from "../thoughts";
 import { describeTimeUse, exerciseCategoryFor, parseTimeUse } from "../timeuse";
 import { choice, h, prettyDate, tagInput, toast } from "../ui";
-import { analyses, syncTimeUse, timeUseFolder } from "../timeusefolder";
+import { lastRead, syncTimeUse, timeUseFolder } from "../timeusefolder";
 
 const MORNING_KEYS: (keyof DayEntry)[] = ["morningMood", "sleepHours", "sleepQuality"];
 const EVENING_KEYS: (keyof DayEntry)[] = ["mood", "energy", "stress", "present", "rushed", "workload", "partner", "partnerTime", "friends", "friendsTime", "highPoint", "lowPoint", "journal"];
@@ -17,6 +17,12 @@ function knownTags(app: App, field: "activities" | "tags"): string[] {
 }
 
 const hasAny = (e: DayEntry, keys: (keyof DayEntry)[]) => keys.some((k) => e[k] !== undefined && e[k] !== "");
+
+/** Reviews shown on a day's page: those ending that day or the day before (they are written the day after). */
+export function reviewsFor(app: App, date: string): TimeUseReview[] {
+  const prev = addDays(date, -1);
+  return (app.log.reviews ?? []).filter((r) => r.end === date || r.end === prev);
+}
 
 export function lateNote(date: string, writtenAt: string | undefined, part: string): string | undefined {
   const d = daysLate(date, writtenAt);
@@ -53,30 +59,6 @@ export function todayView(page: HTMLElement, app: App, dateArg?: string) {
   const sleep = h("input", { type: "number", min: 0, max: 16, step: 0.25, value: draft.sleepHours ?? "", placeholder: "7.5", class: "short" });
   sleep.addEventListener("input", () => { draft.sleepHours = sleep.value === "" ? undefined : Number(sleep.value); touch(); });
 
-  // Morning: yesterday's time use line, saved on the day it describes.
-  const yesterday = addDays(date, -1);
-  const yEntry = app.log.entries.find((e) => e.date === yesterday);
-  let pendingTimeUse: { date: string; line: string } | undefined;
-  const tuInput = h("textarea", { rows: 2, class: "mono", placeholder: `${yesterday} | day 24h | sleep 30%, phd 35%, body 6% | with gf 8% | unlogged 5%` });
-  const tuPreview = h("p", { class: "hint block" });
-  const showPreview = (fromUser: boolean) => {
-    const line = tuInput.value.trim();
-    if (!line) {
-      pendingTimeUse = undefined;
-      const prev = parseTimeUse(yEntry?.timeUse);
-      tuPreview.textContent = prev ? `Already saved for ${prettyDate(yesterday)}: ${describeTimeUse(prev)}` : "Paste the line from your time use audit. It is saved on the day it describes.";
-      return;
-    }
-    const t = parseTimeUse(line);
-    if (!t) { tuPreview.textContent = "This line doesn't look like a time use summary."; pendingTimeUse = undefined; return; }
-    const target = t.date ?? yesterday;
-    pendingTimeUse = { date: target, line };
-    tuPreview.textContent = `Will be saved to ${prettyDate(target)}: ${describeTimeUse(t)}`;
-    if (fromUser) touch();
-  };
-  tuInput.addEventListener("input", () => showPreview(true));
-  showPreview(false);
-
   // Evening: time together, and what the time use line says about it.
   const timeOptions = TIME_TOGETHER.map((t, i) => ({ value: i, label: t.label }));
   const tu = parseTimeUse(draft.timeUse);
@@ -88,10 +70,47 @@ export function todayView(page: HTMLElement, app: App, dateArg?: string) {
   const exerciseLine = h("p", { class: "derived" },
     ex !== undefined
       ? `Exercise: ${ex} minutes, from your time use line${tu && exerciseCategoryFor(tu) ? ` (${exerciseCategoryFor(tu)})` : ""}.`
-      : "Exercise minutes are filled in from the time use line you paste the next morning.");
+      : "Exercise minutes are filled in from your time use line once you run time_audit.");
 
-  const ownTu = h("input", { type: "text", class: "mono", value: draft.timeUse ?? "", placeholder: "Usually pasted the next morning" });
-  ownTu.addEventListener("input", () => { draft.timeUse = ownTu.value.trim() || undefined; touch(); });
+  // Evening: the time use audit. The skill is run in Claude at the end of the day;
+  // with a Drive folder linked, the line and analysis arrive by themselves.
+  const folder = timeUseFolder(app.handle);
+  let pendingTimeUse: { date: string; line: string; analysis?: string } | undefined;
+  const tuBox = h("div", {});
+  const drawTimeUse = () => {
+    const t = parseTimeUse(draft.timeUse);
+    const input = h("textarea", {
+      rows: 2,
+      class: "mono prompt",
+      placeholder: folder
+        ? "Go to Claude and run time_audit. When you come back here, the line and analysis fill in by themselves."
+        : "Go to Claude and run time_audit, then paste what it gives you here (the first line, or the whole answer).",
+    });
+    const preview = h("p", { class: "hint block" });
+    input.addEventListener("input", () => {
+      const lines = input.value.replace(/^\uFEFF/, "").split(/\r?\n/);
+      const first = lines.findIndex((l) => l.trim() !== "");
+      if (first < 0) { pendingTimeUse = undefined; preview.textContent = ""; return; }
+      const line = lines[first].trim().replace(/^`+|`+$/g, "");
+      const p = parseTimeUse(line);
+      if (!p) { pendingTimeUse = undefined; preview.textContent = "The first line doesn't look like a time use summary."; return; }
+      const analysis = lines.slice(first + 1).join("\n").trim() || undefined;
+      const target = p.date ?? date;
+      pendingTimeUse = { date: target, line, analysis };
+      preview.textContent = `Will be saved to ${target === date ? "this day" : prettyDate(target)}: ${describeTimeUse(p)}${analysis ? ", with the analysis" : ""}.`;
+      touch();
+    });
+    const check = folder ? h("button", { class: "quiet", onclick: () => resync(true) }, "Check the folder now") : null;
+    tuBox.replaceChildren(
+      t ? h("p", { class: "derived" }, `${describeTimeUse(t)}.`) : "",
+      draft.timeUseAnalysis ? h("details", { class: "analysis" }, h("summary", {}, "Time use analysis for this day"), h("div", { class: "analysis-text" }, draft.timeUseAnalysis)) : "",
+      t ? h("details", { class: "analysis" }, h("summary", {}, "Replace with a new line"), input, preview) : h("div", {}, input, preview),
+      check ? h("div", { class: "row-end" }, check) : "",
+      ...reviewsFor(app, date).map((r) => h("details", { class: "analysis review", open: true },
+        h("summary", {}, `${r.title} review, ${prettyDate(r.start)} to ${prettyDate(r.end)}`),
+        h("div", { class: "analysis-text" }, r.text))),
+    );
+  };
 
   const journal = h("textarea", { rows: 8, placeholder: "Anything on your mind. Big changes you write about here can become life events." });
   journal.value = draft.journal ?? "";
@@ -106,6 +125,11 @@ export function todayView(page: HTMLElement, app: App, dateArg?: string) {
       draft.thoughtId = pickThought(app.log).id;
       newThought = true;
     }
+    if (pendingTimeUse?.date === date) {
+      draft.timeUse = pendingTimeUse.line;
+      if (pendingTimeUse.analysis) draft.timeUseAnalysis = pendingTimeUse.analysis;
+      pendingTimeUse = undefined;
+    }
     const nothing = !draft.morningAt && !draft.eveningAt && !draft.timeUse;
     if (nothing && !pendingTimeUse) return toast("Fill in at least one thing before saving.", "error");
     draft.updatedAt = now;
@@ -114,8 +138,8 @@ export function todayView(page: HTMLElement, app: App, dateArg?: string) {
     if (pendingTimeUse) {
       const p = pendingTimeUse;
       const t = app.log.entries.find((e) => e.date === p.date);
-      if (t) { t.timeUse = p.line; t.updatedAt = now; }
-      else app.log.entries.push({ date: p.date, timeUse: p.line, activities: [], tags: [], updatedAt: now });
+      if (t) { t.timeUse = p.line; if (p.analysis) t.timeUseAnalysis = p.analysis; t.updatedAt = now; }
+      else app.log.entries.push({ date: p.date, timeUse: p.line, timeUseAnalysis: p.analysis, activities: [], tags: [], updatedAt: now });
     }
     await app.persist();
     dirty = false;
@@ -173,9 +197,6 @@ export function todayView(page: HTMLElement, app: App, dateArg?: string) {
         field("Hours slept last night", null, sleep),
         field("Sleep quality", null, rate("sleepQuality", "Sleep quality", SLEEP_QUALITY)),
       ),
-      timeUseFolder(app.handle) && yEntry?.timeUse
-        ? h("p", { class: "derived" }, `Yesterday's time use was read from your Drive folder: ${describeTimeUse(parseTimeUse(yEntry.timeUse)!)}.`)
-        : field("Yesterday's time use", timeUseFolder(app.handle) ? "not in your Drive folder yet; it is read automatically once the audit runs, or paste it here" : "from your time use audit", h("div", {}, tuInput, tuPreview)),
       thoughtCard,
     ),
 
@@ -202,26 +223,45 @@ export function todayView(page: HTMLElement, app: App, dateArg?: string) {
       field("High point", null, text("highPoint", "The best moment of the day")),
       field("Low point", null, text("lowPoint", "The hardest moment of the day")),
       field("Other tags", "anything that might matter", tagInput({ value: draft.tags, known: knownTags(app, "tags"), placeholder: "sick, travel, deadline, alcohol", onChange: (v) => { draft.tags = v; touch(); } })),
-      field("Time use for this day", timeUseFolder(app.handle) ? "filled in from your Drive folder" : "usually pasted the next morning", ownTu),
-      analyses.get(date) ? h("details", { class: "analysis" }, h("summary", {}, "Time use analysis for this day"), h("div", { class: "analysis-text" }, analyses.get(date)!)) : "",
+    ),
+    h("section", { class: "card" },
+      h("h2", {}, "Time use"),
+      h("p", { class: "hint block" }, "From the time_audit skill in Claude, run at the end of the day while you fill this in."),
+      tuBox,
     ),
     h("section", { class: "card" }, h("h2", {}, "Journal"), journal),
     h("div", { class: "save-bar" }, status, h("div", { class: "spacer" }), delBtn, saveBtn),
   );
 
-  // Pick up new days from the linked time use folder, then redraw if anything changed.
-  if (timeUseFolder(app.handle)) {
-    syncTimeUse(app.log, app.handle).then(async (n) => {
+  // Pick up new files from the linked time use folder now, and again whenever
+  // the window gets focus (for example after running time_audit in Claude).
+  let syncing = false;
+  async function resync(manual = false) {
+    if (!folder || syncing || !page.isConnected) return;
+    syncing = true;
+    try {
+      const n = await syncTimeUse(app.log, app.handle);
+      if (n) await app.persist();
+      if (manual) toast(lastRead?.error ? "Could not read the folder" : n ? `${n} items updated from the folder` : "Nothing new in the folder yet", lastRead?.error ? "error" : "ok");
       if (!n || !page.isConnected) return;
-      await app.persist();
-      if (!dirty) app.go("today", date);
-    });
+      if (!dirty) { app.go("today", date); return; }
+      // Keep unsaved answers, and only bring in the new time use.
+      const e = app.log.entries.find((x) => x.date === date);
+      if (e) { draft.timeUse = e.timeUse; draft.timeUseAnalysis = e.timeUseAnalysis; }
+      drawTimeUse();
+    } finally { syncing = false; }
   }
+  drawTimeUse();
+  void resync();
+  const onFocus = () => void resync();
+  const onVisible = () => { if (document.visibilityState === "visible") void resync(); };
+  window.addEventListener("focus", onFocus);
+  document.addEventListener("visibilitychange", onVisible);
 
   const onKey = (e: KeyboardEvent) => {
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") { e.preventDefault(); saveBtn.click(); }
   };
   window.addEventListener("keydown", onKey);
-  new MutationObserver((_, obs) => { if (!page.isConnected) { window.removeEventListener("keydown", onKey); obs.disconnect(); } })
+  new MutationObserver((_, obs) => { if (!page.isConnected) { window.removeEventListener("keydown", onKey); window.removeEventListener("focus", onFocus); document.removeEventListener("visibilitychange", onVisible); obs.disconnect(); } })
     .observe(document.body, { childList: true, subtree: true });
 }
