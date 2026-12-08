@@ -1,7 +1,7 @@
 import type { App } from "../main";
 import { EVENT_CATEGORIES, EVENT_FEELS, EVENT_SIZES, EventCategory, LifeEvent, isRated, newId, todayISO } from "../model";
-import { esc, lineChart } from "../charts";
-import { addDays, changeLoad, dateToNum, recoveryCurve, sortedEntries } from "../stats";
+import { lineChart } from "../charts";
+import { recoveryCurve, sortedEntries } from "../stats";
 import { dismiss, suggestEvents } from "../suggestions";
 import { choice, h, prettyDate, toast } from "../ui";
 
@@ -10,7 +10,6 @@ export function eventsView(page: HTMLElement, app: App) {
   const formSlot = h("div");
   const list = h("div", { class: "events" });
   const suggest = h("div");
-  const loadBox = h("div");
   const rated = sortedEntries(app.log).filter(isRated);
 
   const form = (ev?: Partial<LifeEvent>) => {
@@ -74,34 +73,6 @@ export function eventsView(page: HTMLElement, app: App) {
   const draw = () => {
     const events = [...app.log.events].sort((a, b) => b.date.localeCompare(a.date));
 
-    // How many life events fell in the 12 months before each point. Many changes close
-    // together, even welcome ones, tend to go with more stress (Holmes & Rahe 1967).
-    loadBox.replaceChildren();
-    if (events.length) {
-      const first = [rated[0]?.date, events[events.length - 1].date].filter((d): d is string => !!d).sort()[0];
-      const series = changeLoad(app.log.events, () => 1, first, todayISO());
-      const inYear = (d: string) => app.log.events.filter((e) => e.date <= d && e.date > addDays(d, -365));
-      const describe = (es: LifeEvent[]) => {
-        if (!es.length) return "no life events";
-        const bySize = EVENT_SIZES.map((s) => [s.label.toLowerCase(), es.filter((e) => (e.size ?? 2) === s.value).length] as const).filter(([, n]) => n > 0);
-        return `${es.length} life event${es.length > 1 ? "s" : ""} (${bySize.map(([l, n]) => `${n} ${l}`).join(", ")})`;
-      };
-      const recent = inYear(todayISO());
-      const big = recent.filter((e) => (e.size ?? 2) >= 3).length;
-      const top = Math.max(4, ...series.map((p) => p.load));
-      const box = h("div", { class: "chart" });
-      loadBox.append(h("section", { class: "card" },
-        h("h2", {}, "How much has changed in the past year"),
-        h("p", {}, h("strong", {}, `In the last 12 months: ${describe(recent)}.`),
-          big >= 2 ? " That is a lot of change in one year. Even good changes take energy to adjust to, so a harder time now and then would be understandable." : ""),
-        h("p", { class: "muted" }, "The line counts the life events in the 12 months before each point. Many changes close together, even welcome ones, tend to bring more stress (Holmes & Rahe 1967). Hover over the line to see which events count."),
-        box));
-      requestAnimationFrame(() => lineChart(box, series.map((p) => ({
-        x: dateToNum(p.date), y: p.load,
-        tip: `<strong>${prettyDate(p.date)}</strong><br>${describe(inYear(p.date))} in the year before` + inYear(p.date).map((e) => `<br>· ${esc(e.title)}`).join(""),
-      })), { yMin: 0, yMax: top, xIsDate: true, ariaLabel: "Life events in the past 12 months over time", area: true, height: 180, yTicks: [0, top] }));
-    }
-
     list.replaceChildren(
       events.length === 0 ? h("p", { class: "empty" }, "No life events yet. Add the big changes, like a new job, a move or a breakup, to split your charts into life stages.") : "",
       ...events.map((e) => {
@@ -155,7 +126,7 @@ export function eventsView(page: HTMLElement, app: App) {
     ));
   };
 
-  page.append(h("h1", {}, "Life events"), formSlot, suggest, loadBox, h("h2", { class: "section-title" }, "Timeline"), list);
+  page.append(h("h1", {}, "Life events"), formSlot, suggest, h("h2", { class: "section-title" }, "Timeline"), list);
   form();
   draw();
 }

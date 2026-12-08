@@ -147,12 +147,13 @@ export function weeksView(page: HTMLElement, app: App, arg?: string) {
           h("div", { class: "week-cols" },
             h("div", {}, h("h3", {}, "Mental log"), logSummary(app, x.start, x.end < today ? x.end : today)),
             h("div", {}, h("h3", {}, "Time audit"),
-              timeSummary(app, x.start, x.end < today ? x.end : today),
-              x.review
-                ? h("div", { class: "analysis-text" }, x.review.text)
-                : h("p", { class: "muted small" }, ongoing
-                    ? `Not written yet. time_audit writes the ${p.title.toLowerCase()} review the day after ${prettyDate(x.end)}.`
-                    : "No review from time_audit for these days.")),
+              h("div", { class: "audit-card" },
+                timeSummary(app, x.start, x.end < today ? x.end : today),
+                x.review
+                  ? h("div", { class: "audit-text" }, x.review.text)
+                  : h("p", { class: "muted small" }, ongoing
+                      ? `Review not written yet. time_audit writes the ${p.title.toLowerCase()} review the day after ${prettyDate(x.end)}.`
+                      : "No review from time_audit for these days."))),
           ));
       }),
       periods.length > shown ? h("button", { class: "quiet", onclick: () => { shown += 8; draw(); } }, "Show earlier weeks") : "",
@@ -161,7 +162,7 @@ export function weeksView(page: HTMLElement, app: App, arg?: string) {
 
   page.append(
     h("h1", {}, "Weekly reviews"),
-    h("div", { class: "filters" }, seg, h("span", { class: "muted" }, "Each period shows your mental log for those days next to the time_audit review of the same days.")),
+    h("div", { class: "filters" }, seg),
     list,
   );
   draw();

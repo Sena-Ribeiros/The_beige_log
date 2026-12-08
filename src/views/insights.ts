@@ -4,8 +4,7 @@ import { DayEntry, RatedEntry, isLate, isRated, sleepHoursOf, todayISO } from ".
 import { Bar, barChart, moodTimeline, quadrantChart } from "../charts";
 import { EARLY_WARNING_TEXT, MIN_CORR_DAYS, MIN_TAG_DAYS, allFactors, earlyWarningState, factorPairs, insightsFor } from "../insights";
 import { Dynamics, addDays, dynamicsOf, inStage, mean, pearson, periodsOf, sortedEntries, stagesOf, stratifiedDiff } from "../stats";
-import { h, prettyDate, showModal } from "../ui";
-import { showReportDialog } from "../report";
+import { h, showModal } from "../ui";
 
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const moodWord = (v: number) => anchorLabel(MOOD_DAY, v);
@@ -35,8 +34,7 @@ export function insightsView(page: HTMLElement, app: App) {
     h("h1", {}, "Insights"),
     h("div", { class: "filters" }, range, stageSel,
       h("label", { class: "check", for: "show-stages" }, showStages, " Show life stages"),
-      h("div", { class: "spacer" }),
-      h("button", { onclick: () => showReportDialog(app) }, "Export a report")),
+    ),
     body,
   );
 
@@ -59,17 +57,6 @@ export function insightsView(page: HTMLElement, app: App) {
     // Gentle flag first, when it applies.
     const warn = earlyWarningState(entries);
     if (warn.on) body.append(h("div", { class: "notice care" }, h("strong", {}, "Your mood has been both stickier and more changeable lately. "), EARLY_WARNING_TEXT));
-
-    // Summary tiles.
-    const moods = entries.map((e) => e.mood);
-    const span = Math.round((Date.parse(entries[entries.length - 1].date) - Date.parse(entries[0].date)) / 86_400_000) + 1;
-    body.append(h("div", { class: "tiles" },
-      tile("Typical day", moodWord(Math.round(mean(moods))), `average ${mean(moods).toFixed(1)} of 10`),
-      tile("Days logged", String(entries.length), `${Math.round((entries.length / span) * 100)}% of days since ${prettyDate(entries[0].date)}`),
-      tile("Good days", `${Math.round((moods.filter((m) => m >= 7).length / moods.length) * 100)}%`, "good or better"),
-      tile("Hard days", `${Math.round((moods.filter((m) => m <= 4).length / moods.length) * 100)}%`, "low or worse"),
-      tile("Current streak", String(streak(allSorted)), "days in a row"),
-    ));
 
     // Mood over time.
     const tl = h("div", { class: "chart" });
@@ -239,13 +226,6 @@ function tile(label: string, value: string, sub: string) {
   return h("div", { class: "tile" }, h("div", { class: "tile-label" }, label), h("div", { class: "tile-value" }, value), h("div", { class: "tile-sub" }, sub));
 }
 
-function streak(entries: DayEntry[]): number {
-  const dates = new Set(entries.filter((e) => e.morningAt || e.eveningAt).map((e) => e.date));
-  let d = dates.has(todayISO()) ? todayISO() : addDays(todayISO(), -1);
-  let n = 0;
-  while (dates.has(d)) { n++; d = addDays(d, -1); }
-  return n;
-}
 
 function tagEffects(entries: RatedEntry[]): Bar[] {
   const tags = new Set<string>();

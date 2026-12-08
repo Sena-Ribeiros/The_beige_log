@@ -1,5 +1,6 @@
 import { BeigeLog, setPeople } from "./model";
 import { askPeople } from "./views/people";
+import { showReportDialog } from "./report";
 import { LogHandle, createNew, forgetRecent, isDesktop, openPath, pickAndOpen, recentFiles, save } from "./storage";
 import { demoLog } from "./demo";
 import { h, toast } from "./ui";
@@ -113,9 +114,10 @@ function render(tab: Tab, arg?: string) {
     h("div", { class: "brand" }, h("span", { class: "brand-dot", "aria-hidden": "true" }), "The Beige Log"),
     nav,
     h("div", { class: "file" },
-      h("span", { class: a.handle.demo ? "file-name demo" : "file-name", title: a.handle.path ?? a.handle.name }, a.handle.name),
+      a.handle.demo ? h("span", { class: "file-name demo", title: a.handle.name }, "Demo") : "",
+      h("button", { class: "small", title: "A report of your log to give to a psychologist or doctor", onclick: () => showReportDialog(a) }, "Export report"),
       h("button", { class: tab === "settings" ? "small on" : "small", onclick: () => render("settings") }, "Settings"),
-      h("button", { class: "small", onclick: () => { app = undefined; welcome(); } }, "Switch log"),
+      h("button", { class: "small", title: `Open log: ${a.handle.path ?? a.handle.name}`, onclick: () => { app = undefined; welcome(); } }, "Switch log"),
     ),
   );
   const body = h("main", { class: "page" });

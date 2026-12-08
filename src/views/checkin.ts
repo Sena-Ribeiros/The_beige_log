@@ -4,7 +4,6 @@ import { DIFFICULTY, DIFFICULTY_QUESTION, GAD7, PHQ9, QUESTIONNAIRES, Questionna
 import { lineChart } from "../charts";
 import { dateToNum } from "../stats";
 import { h, prettyDate, toast } from "../ui";
-import { showReportDialog } from "../report";
 
 /** Crisis resources. Shown at once whenever PHQ-9 item 9 is above "not at all". */
 export function crisisBox(): HTMLElement {
@@ -114,7 +113,6 @@ export function checkinView(page: HTMLElement, app: App) {
     h("h1", {}, "Monthly check-in"),
     latest?.phq9 && latest.phq9[8] > 0 ? h("div", {}, h("p", { class: "muted" }, `In your last check-in (${prettyDate(latest.date)}) you mentioned thoughts of self-harm.`), crisisBox()) : "",
     h("p", { class: "lede" }, "Three short, well studied questionnaires, in their published wording. Doing them once a month gives your daily scores a steady reference point. Each one is optional."),
-    h("div", { class: "row-start" }, h("button", { onclick: () => showReportDialog(app) }, "Export a report for a psychologist")),
     history.length > 1 ? h("section", { class: "card" }, h("h2", {}, "Your scores over time"), charts) : "",
     h("div", { class: "field inline" }, h("label", {}, "Date"), date),
     block(SWLS), block(PHQ9), block(GAD7),
