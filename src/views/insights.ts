@@ -4,7 +4,7 @@ import { DayEntry, RatedEntry, isLate, isRated, sleepHoursOf, todayISO } from ".
 import { Bar, barChart, moodTimeline, quadrantChart } from "../charts";
 import { EARLY_WARNING_TEXT, MIN_CORR_DAYS, MIN_TAG_DAYS, allFactors, earlyWarningState, factorPairs, insightsFor } from "../insights";
 import { Dynamics, addDays, dynamicsOf, inStage, mean, pearson, periodsOf, sortedEntries, stagesOf, stratifiedDiff } from "../stats";
-import { h, showModal } from "../ui";
+import { h, prettyDate, showModal } from "../ui";
 
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const moodWord = (v: number) => anchorLabel(MOOD_DAY, v);
@@ -54,9 +54,17 @@ export function insightsView(page: HTMLElement, app: App) {
       return;
     }
 
-    // Gentle flag first, when it applies.
-    const warn = earlyWarningState(entries);
-    if (warn.on) body.append(h("div", { class: "notice care" }, h("strong", {}, "Your mood has been both stickier and more changeable lately. "), EARLY_WARNING_TEXT));
+
+    // Summary tiles.
+    const moods = entries.map((e) => e.mood);
+    const span = Math.round((Date.parse(entries[entries.length - 1].date) - Date.parse(entries[0].date)) / 86_400_000) + 1;
+    body.append(h("div", { class: "tiles" },
+      tile("Typical day", moodWord(Math.round(mean(moods))), `average ${mean(moods).toFixed(1)} of 10`),
+      tile("Days logged", String(entries.length), `${Math.round((entries.length / span) * 100)}% of days since ${prettyDate(entries[0].date)}`),
+      tile("Good days", `${Math.round((moods.filter((m) => m >= 7).length / moods.length) * 100)}%`, "good or better"),
+      tile("Hard days", `${Math.round((moods.filter((m) => m <= 4).length / moods.length) * 100)}%`, "low or worse"),
+      tile("Current streak", String(streak(allSorted)), "days in a row"),
+    ));
 
     // Mood over time.
     const tl = h("div", { class: "chart" });
@@ -169,6 +177,10 @@ export function insightsView(page: HTMLElement, app: App) {
           ...[e.morningMood, e.mood, e.energy, e.stress, e.present, e.rushed, sleepHoursOf(e), e.workload].map((v) => h("td", {}, v === undefined ? "" : String(v))),
           h("td", {}, isLate(e) ? "later" : ""))))),
     ));
+
+    // Gentle flag about mood dynamics, at the bottom, when it applies.
+    const warn = earlyWarningState(entries);
+    if (warn.on) body.append(h("div", { class: "notice care" }, h("strong", {}, "Your mood has been both stickier and more changeable lately. "), EARLY_WARNING_TEXT));
   };
 
   range.addEventListener("change", draw);
@@ -265,4 +277,12 @@ function insightColumns(found: Found[]): HTMLElement {
       col("Goes with harder days", down.slice(0, 10), "Nothing clear yet.")),
     other.length ? col("Other patterns", other.slice(0, 8), "") : "",
     h("p", { class: "fine" }, "Press a finding to see the numbers behind it."));
+}
+
+function streak(entries: DayEntry[]): number {
+  const dates = new Set(entries.filter((e) => e.morningAt || e.eveningAt).map((e) => e.date));
+  let d = dates.has(todayISO()) ? todayISO() : addDays(todayISO(), -1);
+  let n = 0;
+  while (dates.has(d)) { n++; d = addDays(d, -1); }
+  return n;
 }
