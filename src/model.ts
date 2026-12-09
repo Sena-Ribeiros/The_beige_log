@@ -17,6 +17,7 @@ export interface DayEntry {
   // Morning
   morningMood?: number; // 1 to 10, how you woke up feeling
   sleepQuality?: number; // 1 to 5
+  rested?: number; // Consensus Sleep Diary "how rested or refreshed", 1 (not at all) to 5 (very well-rested)
   wakeEase?: number; // how hard it was to get up, 1 (very hard) to 5 (very easy)
   wakeHow?: number; // how they woke up, see WAKE_HOW (1 on time on their own ... 6 overslept)
   habits?: string[]; // ids of the habits done that day; undefined when habits weren't asked
@@ -294,6 +295,7 @@ export const FACTORS: Factor[] = [
   { key: "sleepHours", label: "Sleep hours", get: sleepHoursOf },
   { key: "sleepQuality", label: "Sleep quality", get: field("sleepQuality") },
   { key: "morningMood", label: "Mood on waking", get: field("morningMood") },
+  { key: "rested", label: "Feeling rested on waking", get: field("rested") },
   { key: "wakeEase", label: "Ease of getting up", get: field("wakeEase") },
   { key: "energy", label: "Energy", get: field("energy") },
   { key: "stress", label: "Stress", get: field("stress") },

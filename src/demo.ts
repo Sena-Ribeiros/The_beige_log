@@ -64,6 +64,7 @@ export function demoLog(days = 300): BeigeLog {
       date,
       morningMood: r() < 0.85 ? morning : undefined,
       sleepQuality: clamp(3 + (sleep - 7) * 0.6 + gauss() * 0.6, 1, 5),
+      rested: i < days - 100 ? undefined : clamp(3 + (sleep - 7) * 0.8 + gauss() * 0.6, 1, 5),
       wakeEase: clamp(3 + (sleep - 7) * 0.7 + gauss() * 0.7, 1, 5),
       wakeHow: i < days - 100 ? undefined : sleep >= 7.8 ? (r() < 0.6 ? 1 : 2) : sleep < 6.3 ? (r() < 0.5 ? 4 : 6) : 2 + Math.floor(r() * 2),
       habits: i < days - 120 ? undefined : [r() < (weekend ? 0.3 : 0.6) && "h-stretch", r() < 0.35 && "h-phone"].filter(Boolean) as string[],

@@ -101,7 +101,7 @@ function factorsSameDay(entries: RatedEntry[], all: DayEntry[], out: Insight[]) 
 
 function factorsNextDay(entries: RatedEntry[], all: DayEntry[], out: Insight[]) {
   for (const f of allFactors(all)) {
-    if (["sleepHours", "sleepQuality", "morningMood", "wakeEase"].includes(f.key)) continue; // these already describe the night before
+    if (["sleepHours", "sleepQuality", "morningMood", "wakeEase", "rested"].includes(f.key)) continue; // these already describe the night before
     const { x, y } = factorPairs(entries, all, f, 1);
     if (x.length < MIN_CORR_DAYS) continue;
     const r = pearson(x, y);
@@ -128,7 +128,7 @@ function morningToEvening(entries: RatedEntry[], out: Insight[]) {
   });
   let best: { f: Factor; r: number; n: number } | undefined;
   for (const f of allFactors(both)) {
-    if (["morningMood", "sleepHours", "sleepQuality", "wakeEase"].includes(f.key)) continue;
+    if (["morningMood", "sleepHours", "sleepQuality", "wakeEase", "rested"].includes(f.key)) continue;
     const pts = both.filter((e) => f.get(e) !== undefined);
     if (pts.length < MIN_CORR_DAYS) continue;
     const r = pearson(pts.map((e) => f.get(e) as number), pts.map((e) => e.mood - (e.morningMood as number)));

@@ -91,7 +91,7 @@ export function insightsView(page: HTMLElement, app: App) {
       const bars: Bar[] = [];
       const short: string[] = [];
       for (const f of allFactors(all)) {
-        if (lag === 1 && ["sleepHours", "sleepQuality", "morningMood", "wakeEase"].includes(f.key)) continue;
+        if (lag === 1 && ["sleepHours", "sleepQuality", "morningMood", "wakeEase", "rested"].includes(f.key)) continue;
         const { x, y } = factorPairs(entries, all, f, lag);
         if (x.length === 0) continue;
         if (x.length < MIN_CORR_DAYS) { short.push(`${f.label} (${x.length} of ${MIN_CORR_DAYS})`); continue; }

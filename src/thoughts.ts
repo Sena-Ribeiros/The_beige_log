@@ -36,6 +36,11 @@ export const THOUGHTS: Thought[] = [
     source: "Chekroud et al. (2018), Lancet Psychiatry 5:739",
   },
   {
+    id: "sleep-snooze", topic: "sleep",
+    text: "Snoozing is not as bad as its reputation. In a lab study of regular snoozers, 30 minutes of snoozing barely shortened sleep, did not make morning grogginess worse, and left people slightly sharper on tests right after waking, with no clear effect on mood or cortisol. It may not suit everyone, but if it is your habit, there is little reason to feel guilty about it.",
+    source: "Sundelin, Landry & Axelsson (2023), Journal of Sleep Research, e14054",
+  },
+  {
     id: "sleep-1", topic: "sleep",
     text: "A review of 65 trials with over 8,600 people found that improving sleep improved mental health, including depression, anxiety and stress. The more sleep improved, the larger the benefit.",
     source: "Scott et al. (2021), Sleep Medicine Reviews 60:101556",

@@ -75,6 +75,13 @@ export const WORKLOAD = make([
   ["Very heavy", "Crushing load; deadline mode."],
 ]);
 
+/**
+ * Consensus Sleep Diary, morning version, item 10 (Carney et al. 2012, Sleep 35:287).
+ * Question and answers in their published wording, so no example sentences.
+ */
+export const RESTED_QUESTION = "How rested or refreshed did you feel when you woke-up for the day?";
+export const RESTED: Anchor[] = ["Not at all rested", "Slightly rested", "Somewhat rested", "Well-rested", "Very well-rested"].map((label, i) => ({ value: i + 1, label, text: "" }));
+
 export const WAKE_EASE = make([
   ["Very hard", "I could barely get out of bed; it took a big effort."],
   ["Hard", "Getting up took real effort."],

@@ -1,5 +1,5 @@
 import type { App } from "../main";
-import { ENERGY, FAMILY, FRIENDS, WAKE_EASE, WAKE_HOW, MOOD_DAY, MOOD_MORNING, PARTNER, PRESENT, RUSHED, SLEEP_QUALITY, STRESS, WORKLOAD } from "../anchors";
+import { ENERGY, FAMILY, FRIENDS, RESTED, RESTED_QUESTION, WAKE_EASE, WAKE_HOW, MOOD_DAY, MOOD_MORNING, PARTNER, PRESENT, RUSHED, SLEEP_QUALITY, STRESS, WORKLOAD } from "../anchors";
 import { DayEntry, TIME_TOGETHER, activeHabits, currentPeople, daysLate, partnerWord, todayISO } from "../model";
 import { addDays, dateToNum } from "../stats";
 import { pickThought, thoughtById } from "../thoughts";
@@ -7,7 +7,7 @@ import { describeTimeUse, parseTimeUse } from "../timeuse";
 import { choice, h, prettyDate, showModal, tagInput, toast } from "../ui";
 import { lastRead, pickFolder, setTimeUseFolder, syncTimeUse, timeUseFolder } from "../timeusefolder";
 
-const MORNING_KEYS: (keyof DayEntry)[] = ["morningMood", "sleepQuality", "wakeEase", "wakeHow"];
+const MORNING_KEYS: (keyof DayEntry)[] = ["morningMood", "sleepQuality", "rested", "wakeEase", "wakeHow"];
 const EVENING_KEYS: (keyof DayEntry)[] = ["mood", "energy", "stress", "present", "rushed", "workload", "partner", "partnerTime", "friends", "friendsTime", "family", "familyTime", "highPoint", "lowPoint", "journal"];
 
 function knownTags(app: App, field: "activities" | "tags"): string[] {
@@ -209,6 +209,7 @@ export function todayView(page: HTMLElement, app: App, dateArg?: string) {
       h("h2", {}, h("span", { class: "part-icon", "aria-hidden": "true" }, "☀"), "Morning"),
       field("How did you wake up feeling?", null, rate("morningMood", "Mood on waking", MOOD_MORNING)),
       field("Sleep quality", null, rate("sleepQuality", "Sleep quality", SLEEP_QUALITY)),
+      field(RESTED_QUESTION, "Consensus Sleep Diary, Carney et al. 2012", rate("rested", "How rested", RESTED)),
       field("How did you wake up?", null, rate("wakeHow", "How you woke up", WAKE_HOW)),
       field("How hard was it to get up?", null, rate("wakeEase", "Ease of getting up", WAKE_EASE)),
     ),

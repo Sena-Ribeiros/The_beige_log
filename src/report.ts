@@ -3,7 +3,7 @@
 // as PDF, and Word opens the .doc version. Everything in it comes from the log.
 
 import type { App } from "./main";
-import { Anchor, WAKE_EASE, WAKE_HOW, ENERGY, FAMILY, FRIENDS, MOOD_DAY, MOOD_MORNING, PARTNER, PRESENT, RUSHED, SLEEP_QUALITY, STRESS, WORKLOAD, anchorLabel } from "./anchors";
+import { Anchor, RESTED, WAKE_EASE, WAKE_HOW, ENERGY, FAMILY, FRIENDS, MOOD_DAY, MOOD_MORNING, PARTNER, PRESENT, RUSHED, SLEEP_QUALITY, STRESS, WORKLOAD, anchorLabel } from "./anchors";
 import { DayEntry, EVENT_FEELS, EVENT_SIZES, RatedEntry, exerciseMinutes, familyHours, friendsHours, isLate, isRated, partnerHours, partnerWord, sleepHoursOf, todayISO } from "./model";
 import { DIFFICULTY, GAD7, PHQ9, QUESTIONNAIRES, SWLS, band, score } from "./questionnaires";
 import { EARLY_WARNING_TEXT, earlyWarningState, insightsFor } from "./insights";
@@ -101,6 +101,7 @@ ${row("Present in the moment (1 to 5)", (e) => e.present, PRESENT)}
 ${row("Feeling rushed (1 to 5)", (e) => e.rushed, RUSHED)}
 ${row("Workload (1 to 5)", (e) => e.workload, WORKLOAD)}
 ${row("Sleep quality (1 to 5)", (e) => e.sleepQuality, SLEEP_QUALITY)}
+${row("Feeling rested on waking (1 to 5, Consensus Sleep Diary)", (e) => e.rested, RESTED)}
 ${row("Ease of getting up (1 to 5)", (e) => e.wakeEase, WAKE_EASE)}
 ${row("Hours slept", sleepHoursOf, undefined, " h")}
 ${row(`Relationship with ${pw} (1 to 5)`, (e) => e.partner, PARTNER)}
@@ -211,9 +212,9 @@ ${all.map((e) => {
 </tbody></table>`);
 
   parts.push(`<h2>What the numbers mean</h2><table><tbody>
-${scaleText("Evening mood", MOOD_DAY)}${scaleText("Mood on waking", MOOD_MORNING)}${scaleText("Energy", ENERGY)}${scaleText("Stress", STRESS)}${scaleText("Present", PRESENT)}${scaleText("Rushed", RUSHED)}${scaleText("Workload", WORKLOAD)}${scaleText("Sleep quality", SLEEP_QUALITY)}${scaleText("Ease of getting up", WAKE_EASE)}
+${scaleText("Evening mood", MOOD_DAY)}${scaleText("Mood on waking", MOOD_MORNING)}${scaleText("Energy", ENERGY)}${scaleText("Stress", STRESS)}${scaleText("Present", PRESENT)}${scaleText("Rushed", RUSHED)}${scaleText("Workload", WORKLOAD)}${scaleText("Sleep quality", SLEEP_QUALITY)}${scaleText("Feeling rested (Consensus Sleep Diary item 10)", RESTED)}${scaleText("Ease of getting up", WAKE_EASE)}
 </tbody></table>
-<p class="small">References: PHQ-9, Kroenke, Spitzer and Williams 2001. GAD-7, Spitzer et al. 2006. Satisfaction With Life Scale, Diener et al. 1985. Mood inertia and variability, Houben et al. 2015.</p>`);
+<p class="small">References: PHQ-9, Kroenke, Spitzer and Williams 2001. GAD-7, Spitzer et al. 2006. Satisfaction With Life Scale, Diener et al. 1985. Consensus Sleep Diary, Carney et al. 2012. Mood inertia and variability, Houben et al. 2015.</p>`);
 
   const css = `body{font-family:"Segoe UI",Calibri,Arial,sans-serif;color:#2f2a24;max-width:880px;margin:32px auto;padding:0 24px;line-height:1.45;font-size:13.5px}
 h1{font-family:Georgia,serif;font-weight:500;font-size:26px;margin:0 0 4px}h2{font-size:17px;margin:28px 0 8px;border-bottom:1px solid #e6ddd0;padding-bottom:4px}h3{font-size:14px;margin:18px 0 6px}
