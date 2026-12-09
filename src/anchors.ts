@@ -75,6 +75,24 @@ export const WORKLOAD = make([
   ["Very heavy", "Crushing load; deadline mode."],
 ]);
 
+export const WAKE_EASE = make([
+  ["Very hard", "I could barely get out of bed; it took a big effort."],
+  ["Hard", "Getting up took real effort."],
+  ["Some effort", "A bit slow, but manageable."],
+  ["Easy", "I got up without much trouble."],
+  ["Very easy", "I was awake and ready to go."],
+]);
+
+/** How the person woke up. Not a scale: each answer is its own kind of morning. */
+export const WAKE_HOW = make([
+  ["On my own, on time", "No alarm needed; I woke up around when I wanted."],
+  ["Alarm, up at once", "I got up when the alarm rang."],
+  ["Alarm, snoozed a little", "One or two snoozes, then up."],
+  ["Alarm, snoozed a lot", "Several snoozes, or a long time lying in bed."],
+  ["Too early", "Earlier than I wanted, and I couldn't fall back asleep."],
+  ["Overslept", "Later than I wanted; I missed the time I had planned."],
+]);
+
 export const SLEEP_QUALITY = make([
   ["Terrible", "I barely slept, or kept waking up. I'm exhausted."],
   ["Poor", "Restless sleep; I woke up tired."],

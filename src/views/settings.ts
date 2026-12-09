@@ -1,5 +1,6 @@
 import type { App } from "../main";
 import { peopleForm } from "./people";
+import { habitsEditor } from "./habits";
 import { isDesktop } from "../storage";
 import { allCategories, setExerciseCategory } from "../timeuse";
 import { lastRead, pickFolder, setTimeUseFolder, syncTimeUse, timeUseFolder } from "../timeusefolder";
@@ -39,6 +40,11 @@ export function settingsView(page: HTMLElement, app: App) {
 
   page.append(
     h("h1", {}, "Settings"),
+    h("section", { class: "card" },
+      h("h2", {}, "Habits"),
+      h("p", { class: "muted" }, "Good and bad habits to tick each day on the Today page."),
+      habitsEditor(app),
+    ),
     h("section", { class: "card" },
       h("h2", {}, "People"),
       h("p", { class: "muted" }, "Who the evening questions ask about. Change it when life changes, for example after a break-up or when you start dating someone."),

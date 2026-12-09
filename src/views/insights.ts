@@ -1,5 +1,6 @@
 import type { App } from "../main";
-import { ENERGY, MOOD_DAY, anchorLabel } from "../anchors";
+import { ENERGY, MOOD_DAY, WAKE_HOW, anchorLabel } from "../anchors";
+import { habitsInsights } from "./habits";
 import { DayEntry, RatedEntry, isLate, isRated, sleepHoursOf, todayISO } from "../model";
 import { Bar, barChart, moodTimeline, quadrantChart } from "../charts";
 import { EARLY_WARNING_TEXT, MIN_CORR_DAYS, MIN_TAG_DAYS, allFactors, earlyWarningState, factorPairs, insightsFor } from "../insights";
@@ -90,7 +91,7 @@ export function insightsView(page: HTMLElement, app: App) {
       const bars: Bar[] = [];
       const short: string[] = [];
       for (const f of allFactors(all)) {
-        if (lag === 1 && ["sleepHours", "sleepQuality", "morningMood"].includes(f.key)) continue;
+        if (lag === 1 && ["sleepHours", "sleepQuality", "morningMood", "wakeEase"].includes(f.key)) continue;
         const { x, y } = factorPairs(entries, all, f, lag);
         if (x.length === 0) continue;
         if (x.length < MIN_CORR_DAYS) { short.push(`${f.label} (${x.length} of ${MIN_CORR_DAYS})`); continue; }
@@ -146,6 +147,21 @@ export function insightsView(page: HTMLElement, app: App) {
       h("p", { class: "muted" }, `How much better or worse days with each tag are, compared within weekdays and within weekends so that weekend-only things are not over-credited. Only tags with at least ${MIN_TAG_DAYS} days.`),
       tc));
     barChart(tc, tagEffects(entries), { min: -3, max: 3, diverging: true, format: (v) => (v >= 0 ? "+" : "") + v.toFixed(1), ariaLabel: "Mood difference by tag" });
+
+    // Habits.
+    body.append(habitsInsights(app, all, entries));
+
+    // How waking up goes with the day.
+    const wakeBars = WAKE_HOW.map((w): Bar | undefined => {
+      const ms = entries.filter((e) => e.wakeHow === w.value).map((e) => e.mood);
+      return ms.length >= 5 ? { label: `${w.label} (${ms.length} days)`, value: mean(ms), note: `${ms.length} days` } : undefined;
+    }).filter((b): b is Bar => !!b);
+    if (wakeBars.length >= 2) {
+      const wcb = h("div", { class: "chart" });
+      body.append(h("section", { class: "card" }, h("h2", {}, "Evening mood by how you woke up"),
+        h("p", { class: "muted" }, "Average evening mood after each kind of morning. Only kinds with at least 5 days are shown."), wcb));
+      barChart(wcb, wakeBars, { min: 1, max: 10, ariaLabel: "Average evening mood by how you woke up" });
+    }
 
     // Life stages.
     if (!st && stages.length > 1) {

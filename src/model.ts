@@ -17,6 +17,9 @@ export interface DayEntry {
   // Morning
   morningMood?: number; // 1 to 10, how you woke up feeling
   sleepQuality?: number; // 1 to 5
+  wakeEase?: number; // how hard it was to get up, 1 (very hard) to 5 (very easy)
+  wakeHow?: number; // how they woke up, see WAKE_HOW (1 on time on their own ... 6 overslept)
+  habits?: string[]; // ids of the habits done that day; undefined when habits weren't asked
   thoughtId?: string; // the thought of the day that was shown
 
   // Evening
@@ -128,7 +131,18 @@ export interface TimeUseReview {
 export interface LogSettings {
   exerciseCategory?: string; // the time use category that counts as exercise
   people?: PeopleSettings; // who the person logs time with; changeable in Settings
+  habits?: Habit[]; // habits the person chose to track
 }
+
+/** A habit the person tracks: something to do more of (good) or less of (bad). */
+export interface Habit {
+  id: string;
+  name: string;
+  kind: "good" | "bad";
+  archived?: boolean; // no longer asked, but its history stays
+}
+
+export const activeHabits = (log: BeigeLog) => (log.settings?.habits ?? []).filter((x) => !x.archived);
 
 /** Who the log asks about. Someone without a partner, or who has no family nearby, can switch those parts off. */
 export interface PeopleSettings {
@@ -280,6 +294,7 @@ export const FACTORS: Factor[] = [
   { key: "sleepHours", label: "Sleep hours", get: sleepHoursOf },
   { key: "sleepQuality", label: "Sleep quality", get: field("sleepQuality") },
   { key: "morningMood", label: "Mood on waking", get: field("morningMood") },
+  { key: "wakeEase", label: "Ease of getting up", get: field("wakeEase") },
   { key: "energy", label: "Energy", get: field("energy") },
   { key: "stress", label: "Stress", get: field("stress") },
   { key: "present", label: "Being present", get: field("present") },

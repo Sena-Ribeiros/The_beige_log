@@ -1,13 +1,13 @@
 import type { App } from "../main";
-import { ENERGY, FAMILY, FRIENDS, MOOD_DAY, MOOD_MORNING, PARTNER, PRESENT, RUSHED, SLEEP_QUALITY, STRESS, WORKLOAD } from "../anchors";
-import { DayEntry, TIME_TOGETHER, currentPeople, daysLate, partnerWord, todayISO } from "../model";
+import { ENERGY, FAMILY, FRIENDS, WAKE_EASE, WAKE_HOW, MOOD_DAY, MOOD_MORNING, PARTNER, PRESENT, RUSHED, SLEEP_QUALITY, STRESS, WORKLOAD } from "../anchors";
+import { DayEntry, TIME_TOGETHER, activeHabits, currentPeople, daysLate, partnerWord, todayISO } from "../model";
 import { addDays, dateToNum } from "../stats";
 import { pickThought, thoughtById } from "../thoughts";
 import { describeTimeUse, parseTimeUse } from "../timeuse";
 import { choice, h, prettyDate, showModal, tagInput, toast } from "../ui";
 import { lastRead, pickFolder, setTimeUseFolder, syncTimeUse, timeUseFolder } from "../timeusefolder";
 
-const MORNING_KEYS: (keyof DayEntry)[] = ["morningMood", "sleepQuality"];
+const MORNING_KEYS: (keyof DayEntry)[] = ["morningMood", "sleepQuality", "wakeEase", "wakeHow"];
 const EVENING_KEYS: (keyof DayEntry)[] = ["mood", "energy", "stress", "present", "rushed", "workload", "partner", "partnerTime", "friends", "friendsTime", "family", "familyTime", "highPoint", "lowPoint", "journal"];
 
 function knownTags(app: App, field: "activities" | "tags"): string[] {
@@ -115,8 +115,30 @@ export function todayView(page: HTMLElement, app: App, dateArg?: string) {
   journal.value = draft.journal ?? "";
   journal.addEventListener("input", () => { draft.journal = journal.value || undefined; touch(); });
 
+  // Habits: one toggle per habit. Saving the evening with none ticked records "none done".
+  const habits = activeHabits(app.log);
+  const habitsCard = () => {
+    const box = h("div", { class: "habits" });
+    const paint = () => box.replaceChildren(...habits.map((hb) => {
+      const on = draft.habits?.includes(hb.id) ?? false;
+      return h("button", { type: "button", class: `habit ${hb.kind}${on ? " on" : ""}`, "aria-pressed": String(on), onclick: () => {
+        const cur = new Set(draft.habits ?? []);
+        if (cur.has(hb.id)) cur.delete(hb.id); else cur.add(hb.id);
+        draft.habits = [...cur];
+        touch(); paint();
+      } }, h("span", { class: "habit-mark", "aria-hidden": "true" }, on ? "✓" : ""), hb.name);
+    }));
+    paint();
+    return h("section", { class: "card" },
+      h("div", { class: "card-head" }, h("h2", {}, "Habits"), h("button", { class: "link", onclick: () => app.go("settings") }, habits.length ? "Edit habits" : "Add habits")),
+      habits.length
+        ? h("div", {}, h("p", { class: "hint block" }, "Tick what you did today."), box)
+        : h("p", { class: "muted" }, "Track good and bad habits, like stretching in the morning or anything you want to do more or less of. Add them in Settings."));
+  };
+
   const saveBtn = h("button", { class: "primary", onclick: async () => {
     const now = new Date().toISOString();
+    if (habits.length && draft.habits === undefined && (hasAny(draft, EVENING_KEYS) || draft.eveningAt)) draft.habits = [];
     if (hasAny(draft, MORNING_KEYS) && !draft.morningAt) draft.morningAt = now;
     if ((hasAny(draft, EVENING_KEYS) || draft.activities.length || draft.tags.length) && !draft.eveningAt) draft.eveningAt = now;
     let newThought = false;
@@ -187,6 +209,8 @@ export function todayView(page: HTMLElement, app: App, dateArg?: string) {
       h("h2", {}, h("span", { class: "part-icon", "aria-hidden": "true" }, "☀"), "Morning"),
       field("How did you wake up feeling?", null, rate("morningMood", "Mood on waking", MOOD_MORNING)),
       field("Sleep quality", null, rate("sleepQuality", "Sleep quality", SLEEP_QUALITY)),
+      field("How did you wake up?", null, rate("wakeHow", "How you woke up", WAKE_HOW)),
+      field("How hard was it to get up?", null, rate("wakeEase", "Ease of getting up", WAKE_EASE)),
     ),
 
     h("section", { class: "card" },
@@ -225,6 +249,7 @@ export function todayView(page: HTMLElement, app: App, dateArg?: string) {
         field("Time with my family", null, h("div", {}, rate("familyTime", "Time with family", timeOptions), fromTimeUse("family"))),
       ] : []),
     ),
+    habitsCard(),
     h("section", { class: "card" }, h("h2", {}, "Journal"), journal),
     h("div", { class: "save-bar" }, status, thoughtLink, h("div", { class: "spacer" }), delBtn, saveBtn),
   );

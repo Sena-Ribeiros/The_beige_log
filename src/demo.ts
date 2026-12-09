@@ -17,6 +17,10 @@ export function demoLog(days = 300): BeigeLog {
   const gauss = () => (r() + r() + r() + r() - 2) * 1.2;
   const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, Math.round(v)));
   const log = emptyLog();
+  log.settings = { habits: [
+    { id: "h-stretch", name: "Stretching in the morning", kind: "good" },
+    { id: "h-phone", name: "Phone in bed", kind: "bad" },
+  ] };
   const end = todayISO();
   const start = addDays(end, -days + 1);
   const moveDate = addDays(start, 90);
@@ -60,6 +64,9 @@ export function demoLog(days = 300): BeigeLog {
       date,
       morningMood: r() < 0.85 ? morning : undefined,
       sleepQuality: clamp(3 + (sleep - 7) * 0.6 + gauss() * 0.6, 1, 5),
+      wakeEase: clamp(3 + (sleep - 7) * 0.7 + gauss() * 0.7, 1, 5),
+      wakeHow: i < days - 100 ? undefined : sleep >= 7.8 ? (r() < 0.6 ? 1 : 2) : sleep < 6.3 ? (r() < 0.5 ? 4 : 6) : 2 + Math.floor(r() * 2),
+      habits: i < days - 120 ? undefined : [r() < (weekend ? 0.3 : 0.6) && "h-stretch", r() < 0.35 && "h-phone"].filter(Boolean) as string[],
       thoughtId: THOUGHTS[Math.floor(r() * THOUGHTS.length)].id,
       mood,
       energy: clamp(2.6 + (sleep - 7) * 0.5 + (exercise ? 0.4 : 0) + gauss() * 0.6, 1, 5),

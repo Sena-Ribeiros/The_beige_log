@@ -327,3 +327,27 @@ label.check.block { display: flex; margin: 8px 0; }
 .audit-card .week-time + .audit-text { border-top: 1px solid var(--line); padding-top: 10px; margin-top: 4px; }
 .audit-text { white-space: pre-wrap; }
 .audit-card > p:last-child { margin-bottom: 0; }
+.habits { display: flex; flex-wrap: wrap; gap: 8px; }
+.habit { display: inline-flex; align-items: center; gap: 8px; border-radius: 999px; padding: 6px 14px 6px 8px; }
+.habit-mark { width: 18px; height: 18px; border-radius: 50%; border: 1.5px solid var(--line-strong); display: grid; place-items: center; font-size: 11px; line-height: 1; }
+.habit.on.good { background: var(--cool-soft); border-color: var(--cool); }
+.habit.on.good .habit-mark { background: var(--cool); border-color: var(--cool); color: #fff; }
+.habit.on.bad { background: var(--accent-soft); border-color: var(--accent); }
+.habit.on.bad .habit-mark { background: var(--accent); border-color: var(--accent); color: #fff; }
+.habit-row { display: flex; align-items: center; gap: 10px; padding: 6px 0; border-top: 1px solid var(--line); }
+.habit-row:first-child { border-top: none; }
+.habit-row.archived .habit-name { color: var(--muted); }
+.habit-name { flex: 1; }
+.habit-add { display: flex; gap: 8px; margin-top: 10px; }
+.habit-add input { flex: 1; }
+.habit-insight { padding: 10px 0; border-top: 1px solid var(--line); }
+.habit-insight:first-of-type { border-top: none; }
+.habit-head { display: flex; gap: 10px; align-items: baseline; }
+.habit-insight p.small { margin: 4px 0 8px; font-size: 13.5px; }
+.habit-strip { display: grid; grid-template-columns: repeat(56, 1fr); gap: 2px; max-width: 560px; }
+.habit-strip span { aspect-ratio: 1; border-radius: 2px; background: transparent; outline: 1px solid var(--line); outline-offset: -1px; }
+.habit-strip span.no { background: var(--surface-2); outline: none; }
+.habit-strip span.yes.good { background: var(--cool); outline: none; }
+.habit-strip span.yes.bad { background: var(--accent); outline: none; }
+.habit-tag.good { background: var(--cool-soft); }
+.habit-tag.bad { background: var(--accent-soft); }

@@ -3,7 +3,7 @@
 // as PDF, and Word opens the .doc version. Everything in it comes from the log.
 
 import type { App } from "./main";
-import { Anchor, ENERGY, FAMILY, FRIENDS, MOOD_DAY, MOOD_MORNING, PARTNER, PRESENT, RUSHED, SLEEP_QUALITY, STRESS, WORKLOAD, anchorLabel } from "./anchors";
+import { Anchor, WAKE_EASE, WAKE_HOW, ENERGY, FAMILY, FRIENDS, MOOD_DAY, MOOD_MORNING, PARTNER, PRESENT, RUSHED, SLEEP_QUALITY, STRESS, WORKLOAD, anchorLabel } from "./anchors";
 import { DayEntry, EVENT_FEELS, EVENT_SIZES, RatedEntry, exerciseMinutes, familyHours, friendsHours, isLate, isRated, partnerHours, partnerWord, sleepHoursOf, todayISO } from "./model";
 import { DIFFICULTY, GAD7, PHQ9, QUESTIONNAIRES, SWLS, band, score } from "./questionnaires";
 import { EARLY_WARNING_TEXT, earlyWarningState, insightsFor } from "./insights";
@@ -21,7 +21,7 @@ export const REPORT_PERIODS = [
 
 export interface ReportOptions {
   days: number;
-  journal: boolean; // include journal text and high and low points
+  journal: boolean; // include private details: journal text, high and low points, habits
   word: boolean; // formatted for Word (.doc)
 }
 
@@ -101,6 +101,7 @@ ${row("Present in the moment (1 to 5)", (e) => e.present, PRESENT)}
 ${row("Feeling rushed (1 to 5)", (e) => e.rushed, RUSHED)}
 ${row("Workload (1 to 5)", (e) => e.workload, WORKLOAD)}
 ${row("Sleep quality (1 to 5)", (e) => e.sleepQuality, SLEEP_QUALITY)}
+${row("Ease of getting up (1 to 5)", (e) => e.wakeEase, WAKE_EASE)}
 ${row("Hours slept", sleepHoursOf, undefined, " h")}
 ${row(`Relationship with ${pw} (1 to 5)`, (e) => e.partner, PARTNER)}
 ${row(`Hours with ${pw}`, partnerHours, undefined, " h")}
@@ -151,6 +152,22 @@ ${q.items.map((it, i) => `<tr><td>${i + 1}. ${esc(it)}</td>${withQ.map((c) => `<
     parts.push(`<h2>Patterns the app found in this period</h2><p class="small">Associations in this person's own data, each with the number of days behind it. Correlations need at least 30 days, so short periods show few or none.</p><ul>${found.slice(0, 20).map((i) => `<li><strong>${esc(i.title)}.</strong> ${esc(i.detail)} <span class="muted">(${i.days} days)</span></li>`).join("")}</ul>`);
   }
 
+  // How they woke up.
+  const wakeCounts = WAKE_HOW.map((w) => [w.label, all.filter((e) => e.wakeHow === w.value).length] as const).filter(([, n]) => n > 0);
+  if (wakeCounts.length) parts.push(`<h2>Waking up</h2><p>How the person woke up, in days: ${wakeCounts.map(([l, n]) => `${esc(l)} ${n}`).join(", ")}.</p>`);
+
+  // Habits, only with private details.
+  const habitList = log.settings?.habits ?? [];
+  if (o.journal && habitList.length) {
+    const hrows = habitList.map((hb) => {
+      const asked = all.filter((e) => e.habits !== undefined);
+      if (!asked.length) return "";
+      const done = asked.filter((e) => e.habits!.includes(hb.id)).length;
+      return `<tr><td>${esc(hb.name)}</td><td>${hb.kind === "good" ? "Good" : "Bad"}</td><td>${done} of ${asked.length} days</td></tr>`;
+    }).join("");
+    if (hrows) parts.push(`<h2>Habits</h2><table><thead><tr><th>Habit</th><th>Kind</th><th>Done</th></tr></thead><tbody>${hrows}</tbody></table>`);
+  }
+
   // Life events.
   const evs = log.events.filter((e) => (e.endDate ?? e.date) >= addDays(start, -365) && e.date <= end).sort((a, b) => a.date.localeCompare(b.date));
   if (evs.length) {
@@ -194,7 +211,7 @@ ${all.map((e) => {
 </tbody></table>`);
 
   parts.push(`<h2>What the numbers mean</h2><table><tbody>
-${scaleText("Evening mood", MOOD_DAY)}${scaleText("Mood on waking", MOOD_MORNING)}${scaleText("Energy", ENERGY)}${scaleText("Stress", STRESS)}${scaleText("Present", PRESENT)}${scaleText("Rushed", RUSHED)}${scaleText("Workload", WORKLOAD)}${scaleText("Sleep quality", SLEEP_QUALITY)}
+${scaleText("Evening mood", MOOD_DAY)}${scaleText("Mood on waking", MOOD_MORNING)}${scaleText("Energy", ENERGY)}${scaleText("Stress", STRESS)}${scaleText("Present", PRESENT)}${scaleText("Rushed", RUSHED)}${scaleText("Workload", WORKLOAD)}${scaleText("Sleep quality", SLEEP_QUALITY)}${scaleText("Ease of getting up", WAKE_EASE)}
 </tbody></table>
 <p class="small">References: PHQ-9, Kroenke, Spitzer and Williams 2001. GAD-7, Spitzer et al. 2006. Satisfaction With Life Scale, Diener et al. 1985. Mood inertia and variability, Houben et al. 2015.</p>`);
 
@@ -250,7 +267,7 @@ export function showReportDialog(app: App) {
     h("h2", {}, "Export a report"),
     h("p", { class: "muted" }, "A summary of your log for a psychologist or doctor: averages and changes, a mood chart, mood dynamics, your questionnaire scores item by item, life events, time use and every day in a table."),
     h("div", { class: "field" }, h("label", {}, "Period"), seg),
-    h("label", { class: "check block", for: "report-journal" }, journal, " Include my journal text, high and low points, and weekly time reviews"),
+    h("label", { class: "check block", for: "report-journal" }, journal, " Include private details: journal text, high and low points, habits and weekly time reviews"),
     h("p", { class: "fine" }, "Off by default because the journal is private. The report is saved only where you choose; nothing is sent anywhere."),
     h("div", { class: "row-start" },
       h("button", { class: "primary", onclick: () => printReport(buildReport(app, opts(false))) }, "Print or save as PDF"),
