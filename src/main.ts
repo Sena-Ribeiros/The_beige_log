@@ -155,7 +155,7 @@ function render(tab: Tab, arg?: string) {
   const inMore = !PHONE_TABS.includes(tab);
   const bottom = h("nav", { class: "bottom-tabs", "aria-label": "Pages" },
     ...PHONE_TABS.map((id) => h("button", { class: id === tab ? "on" : "", onclick: () => render(id) }, TABS.find((t) => t.id === id)!.label)),
-    h("button", { class: inMore ? "on" : "", onclick: () => moreMenu(a, tab) }, inMore ? (TABS.find((t) => t.id === tab)?.label ?? "Settings") : "More"));
+    h("button", { class: inMore ? "on" : "", onclick: () => moreMenu(a, tab) }, "More"));
   const header = h("header", { class: "top" },
     h("div", { class: "brand" }, h("span", { class: "brand-dot", "aria-hidden": "true" }), "The Beige Log"),
     nav,
