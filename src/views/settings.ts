@@ -1,10 +1,11 @@
 import type { App } from "../main";
 import { peopleForm } from "./people";
 import { habitsEditor } from "./habits";
-import { isDesktop } from "../storage";
+import { isDesktop, isPhoneApp, isTauri } from "../storage";
 import { allCategories, setExerciseCategory } from "../timeuse";
 import { lastRead, pickFolder, setTimeUseFolder, syncTimeUse, timeUseFolder } from "../timeusefolder";
 import { h, toast } from "../ui";
+import { Part, reminderTimes, setReminderTimes, testNotification } from "../reminders";
 
 export function settingsView(page: HTMLElement, app: App) {
   const folder = timeUseFolder(app.handle);
@@ -38,8 +39,41 @@ export function settingsView(page: HTMLElement, app: App) {
     toast("Saved");
   });
 
+  // Daily reminders, kept per device.
+  const times = reminderTimes();
+  const reminderRow = (part: Part, label: string, fallback: string) => {
+    const on = h("input", { type: "checkbox", id: `rem-${part}`, checked: !!times[part] });
+    const time = h("input", { type: "time", value: times[part] ?? fallback, disabled: !times[part], class: "short" });
+    const apply = async () => {
+      time.disabled = !on.checked;
+      const next = { ...reminderTimes(), [part]: on.checked && time.value ? time.value : undefined };
+      try {
+        if (await setReminderTimes(next)) toast(on.checked ? `${label} reminder at ${time.value}` : `${label} reminder off`);
+        else toast("Notifications are not allowed for The Beige Log. Turn them on in the phone's settings.", "error");
+      } catch (e) { toast(String(e instanceof Error ? e.message : e), "error"); }
+    };
+    on.addEventListener("change", apply);
+    time.addEventListener("change", apply);
+    return h("div", { class: "reminder-row" }, h("label", { class: "check", for: `rem-${part}` }, on, ` ${label}`), time);
+  };
+
   page.append(
     h("h1", {}, "Settings"),
+    h("section", { class: "card" },
+      h("h2", {}, "Reminders"),
+      h("p", { class: "muted" }, "A notification each day to fill in the morning and the evening parts. These are set for this device only, so the phone and the computer can differ."),
+      reminderRow("morning", "Morning", "08:30"),
+      reminderRow("evening", "Evening", "21:30"),
+      isTauri ? h("div", { class: "row-start" }, h("button", { class: "small", onclick: async () => {
+        try {
+          if (!(await testNotification())) toast("Notifications are not allowed for The Beige Log. Turn them on in the phone's settings.", "error");
+        } catch (e) { toast(String(e instanceof Error ? e.message : e), "error"); }
+      } }, "Send a test notification")) : "",
+      h("p", { class: "fine" }, isPhoneApp
+        ? "The phone shows them every day at that time, even when the app is closed. If none arrive, check that the phone's battery saver doesn't restrict The Beige Log (Settings, Apps, The Beige Log, Battery: Unrestricted)."
+        : isTauri ? "The computer shows them while the app is open (minimised is fine), and only if that part of today isn't written yet."
+        : "Reminders work in the phone and computer apps."),
+    ),
     h("section", { class: "card" },
       h("h2", {}, "Habits"),
       h("p", { class: "muted" }, "Good and bad habits to tick each day on the Today page."),
@@ -69,7 +103,8 @@ export function settingsView(page: HTMLElement, app: App) {
         folder ? h("button", { onclick: readNow }, "Read now") : "",
         folder ? h("button", { class: "quiet danger", onclick: () => { setTimeUseFolder(app.handle, undefined); app.go("settings"); } }, "Stop using the folder") : "",
       ),
-      !isDesktop ? h("p", { class: "fine" }, "Reading a folder only works in the desktop app.") : "",
+      isPhoneApp ? h("p", { class: "fine" }, "The phone app doesn't read the folder. The computer app reads it, and the days it fills in reach the phone through the shared log. On the phone you can paste the skill's answer on the Today page.")
+        : !isDesktop ? h("p", { class: "fine" }, "Reading a folder only works in the desktop app.") : "",
     ),
     h("section", { class: "card" },
       h("h2", {}, "Exercise"),

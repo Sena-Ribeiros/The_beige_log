@@ -9,7 +9,7 @@ import { DIFFICULTY, GAD7, PHQ9, QUESTIONNAIRES, SWLS, band, score } from "./que
 import { EARLY_WARNING_TEXT, earlyWarningState, insightsFor } from "./insights";
 import { addDays, dateToNum, dynamicsOf, mean, sd } from "./stats";
 import { parseTimeUse } from "./timeuse";
-import { isDesktop } from "./storage";
+import { isDesktop, isPhoneApp } from "./storage";
 import { h, showModal, toast } from "./ui";
 
 export const REPORT_PERIODS = [
@@ -235,6 +235,10 @@ table.days{font-size:11.5px}tr.in td{background:#fbf7f0}.late{font-size:10px;col
 
 async function saveReport(html: string, word: boolean, days: number) {
   const name = `mood-report-${todayISO()}-${days}d.${word ? "doc" : "html"}`;
+  if (isPhoneApp) {
+    const { invoke } = await import("@tauri-apps/api/core");
+    return invoke<boolean>("android_save_report", { name, contents: html });
+  }
   if (isDesktop) {
     const [{ invoke }, dialog] = await Promise.all([import("@tauri-apps/api/core"), import("@tauri-apps/plugin-dialog")]);
     const path = await dialog.save({ defaultPath: name, title: "Save the report", filters: [word ? { name: "Word document", extensions: ["doc"] } : { name: "Web page", extensions: ["html"] }] });
@@ -275,9 +279,11 @@ export function showReportDialog(app: App) {
     h("label", { class: "check block", for: "report-journal" }, journal, " Include private details: journal text, high and low points, habits and weekly time reviews"),
     h("p", { class: "fine" }, "Off by default because the journal is private. The report is saved only where you choose; nothing is sent anywhere."),
     h("div", { class: "row-start" },
-      h("button", { class: "primary", onclick: () => printReport(buildReport(app, opts(false))) }, "Print or save as PDF"),
+      // The phone's web view can't print; save the web page and print it from a browser instead.
+      isPhoneApp ? "" : h("button", { class: "primary", onclick: () => printReport(buildReport(app, opts(false))) }, "Print or save as PDF"),
       h("button", { onclick: () => run(true) }, "Save for Word (.doc)"),
       h("button", { onclick: () => run(false) }, "Save as web page (.html)"),
     ),
+    isPhoneApp ? h("p", { class: "fine" }, "For a PDF on the phone, save the web page, open it in Chrome and choose Share, then Print, then Save as PDF.") : "",
   ]);
 }
