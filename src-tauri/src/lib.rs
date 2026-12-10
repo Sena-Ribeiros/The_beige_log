@@ -115,6 +115,8 @@ pub fn run() {
         android::android_write_log,
         android::android_forget_log,
         android::android_save_report,
+        android::android_set_reminders,
+        android::android_test_notification,
     ]);
     #[cfg(not(target_os = "android"))]
     let builder = builder.invoke_handler(tauri::generate_handler![read_log, write_log, read_time_use_folder, write_report]);

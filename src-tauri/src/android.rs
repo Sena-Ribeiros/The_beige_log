@@ -119,3 +119,71 @@ pub async fn android_save_report(app: AppHandle, name: String, contents: String)
         None => Ok(false),
     }
 }
+
+// Daily reminders. Scheduled from Rust so that any error reaches the app instead of
+// being lost, which the JavaScript notification call does not allow.
+
+#[derive(serde::Deserialize)]
+pub struct Reminder {
+    id: i32,
+    title: String,
+    body: String,
+    hour: u8,
+    minute: u8,
+}
+
+fn notifications_allowed(app: &AppHandle) -> Result<bool, String> {
+    use tauri::plugin::PermissionState;
+    use tauri_plugin_notification::NotificationExt;
+    let n = app.notification();
+    let state = n.permission_state().map_err(err)?;
+    if state == PermissionState::Granted {
+        return Ok(true);
+    }
+    Ok(n.request_permission().map_err(err)? == PermissionState::Granted)
+}
+
+/// Cancels the given reminder ids and schedules the ones given, every day at their time.
+/// Returns false if the phone does not allow notifications for the app.
+#[tauri::command]
+pub async fn android_set_reminders(app: AppHandle, cancel: Vec<i32>, reminders: Vec<Reminder>) -> Result<bool, String> {
+    use tauri_plugin_notification::{NotificationExt, Schedule, ScheduleInterval};
+    let _ = app.notification().cancel(cancel);
+    if reminders.is_empty() {
+        return Ok(true);
+    }
+    if !notifications_allowed(&app)? {
+        return Ok(false);
+    }
+    for r in reminders {
+        app.notification()
+            .builder()
+            .id(r.id)
+            .title(r.title)
+            .body(r.body)
+            .schedule(Schedule::Interval {
+                interval: ScheduleInterval { hour: Some(r.hour), minute: Some(r.minute), second: Some(0), ..Default::default() },
+                allow_while_idle: true,
+            })
+            .show()
+            .map_err(|e| format!("Could not set the reminder: {}", e))?;
+    }
+    Ok(true)
+}
+
+/// Shows a notification straight away, to check that reminders can appear.
+#[tauri::command]
+pub async fn android_test_notification(app: AppHandle) -> Result<bool, String> {
+    use tauri_plugin_notification::NotificationExt;
+    if !notifications_allowed(&app)? {
+        return Ok(false);
+    }
+    app.notification()
+        .builder()
+        .id(199)
+        .title("The Beige Log")
+        .body("Reminders work on this phone.")
+        .show()
+        .map_err(err)?;
+    Ok(true)
+}

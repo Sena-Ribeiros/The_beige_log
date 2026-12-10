@@ -35,24 +35,31 @@ async function allowed(): Promise<boolean> {
 export async function setReminderTimes(t: ReminderTimes): Promise<boolean> {
   localStorage.setItem(KEY, JSON.stringify(t));
   if (!isTauri) return true;
+  if (isPhoneApp) return schedulePhone();
   if ((t.morning || t.evening) && !(await allowed())) return false;
-  await schedulePhone();
   return true;
 }
 
-/** Android: one repeating notification per part, set up again each time the app starts. */
-async function schedulePhone() {
-  if (!isPhoneApp) return;
-  const n = await notif();
+/** Android: one notification per part, repeating every day, set up again each time the app starts. */
+async function schedulePhone(): Promise<boolean> {
+  const { invoke } = await import("@tauri-apps/api/core");
   const t = reminderTimes();
-  try { await n.cancel([IDS.morning, IDS.evening]); } catch { /* nothing scheduled yet */ }
-  if (!(await n.isPermissionGranted())) return;
-  for (const part of ["morning", "evening"] as Part[]) {
-    const at = t[part];
-    if (!at) continue;
-    const [hour, minute] = at.split(":").map(Number);
-    n.sendNotification({ id: IDS[part], ...TEXT[part], schedule: n.Schedule.interval({ hour, minute }, true) });
+  const reminders = (["morning", "evening"] as Part[]).filter((p) => t[p]).map((p) => {
+    const [hour, minute] = t[p]!.split(":").map(Number);
+    return { id: IDS[p], ...TEXT[p], hour, minute };
+  });
+  return invoke<boolean>("android_set_reminders", { cancel: [IDS.morning, IDS.evening], reminders });
+}
+
+/** Shows a notification now, to check that they can appear on this device. */
+export async function testNotification(): Promise<boolean> {
+  if (isPhoneApp) {
+    const { invoke } = await import("@tauri-apps/api/core");
+    return invoke<boolean>("android_test_notification");
   }
+  if (!(await allowed())) return false;
+  (await notif()).sendNotification({ title: "The Beige Log", body: "Reminders work on this computer." });
+  return true;
 }
 
 const hasPart = (log: BeigeLog, part: Part) => {
@@ -65,7 +72,7 @@ let timer: number | undefined;
 /** Starts the reminders for this device. `getLog` gives the open log, if any. */
 export function startReminders(getLog: () => BeigeLog | undefined) {
   if (!isTauri) return;
-  if (isPhoneApp) { void schedulePhone().catch(() => {}); return; }
+  if (isPhoneApp) { void schedulePhone().catch(() => {}); return; } // set again on every start
   // Computer: check twice a minute while the app is open.
   if (timer) return;
   const check = async () => {

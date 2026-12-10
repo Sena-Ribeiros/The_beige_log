@@ -42,6 +42,11 @@ jobs:
         run: |
           npx tauri android init --ci
           npx tauri icon src-tauri/icons/icon.png
+          # Reminders must fire on time even when the phone is asleep. USE_EXACT_ALARM is granted
+          # at install for apps whose main job includes reminders (this app is not on the Play Store).
+          MANIFEST=src-tauri/gen/android/app/src/main/AndroidManifest.xml
+          sed -i 's|<application|<uses-permission android:name="android.permission.USE_EXACT_ALARM" />\n    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />\n    <application|' "$MANIFEST"
+          grep -n "USE_EXACT_ALARM" "$MANIFEST"
 
       # Modern Android phones are 64 bit ARM, so only that is built (smaller and faster).
       - name: Build the app
