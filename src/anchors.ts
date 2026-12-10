@@ -94,14 +94,15 @@ export const WAKE_EASE = make([
  * How the person woke up. Not a scale: each answer is its own kind of morning.
  * "Too early" and "Overslept" mean waking on one's own, without the alarm; snoozing a lot is its own answer.
  */
-export const WAKE_HOW = make([
-  ["On my own, on time", "No alarm needed; I woke up around when I wanted."],
-  ["Alarm, up at once", "I got up when the alarm rang."],
-  ["Alarm, snoozed a little", "One or two snoozes, then up."],
-  ["Alarm, snoozed a lot", "Several snoozes, or a long time lying in bed."],
-  ["Too early", "On my own, without the alarm, earlier than I wanted, and I couldn't fall back asleep."],
-  ["Overslept", "On my own, without the alarm, later than I wanted (no alarm set, or it didn't ring)."],
-]);
+export const WAKE_HOW: Anchor[] = [
+  // Values are what is stored in the log; the list order is how they are shown.
+  { value: 1, label: "On my own, on time", text: "No alarm needed; I woke up around when I wanted." },
+  { value: 5, label: "On my own, too early", text: "Without the alarm, earlier than I wanted, and I couldn't fall back asleep." },
+  { value: 6, label: "On my own, overslept", text: "Without the alarm, later than I wanted (no alarm set, or it didn't ring)." },
+  { value: 2, label: "Alarm, up at once", text: "I got up when the alarm rang." },
+  { value: 3, label: "Alarm, snoozed a little", text: "One or two snoozes, then up." },
+  { value: 4, label: "Alarm, snoozed a lot", text: "Several snoozes, or a long time lying in bed." },
+];
 
 export const SLEEP_QUALITY = make([
   ["Terrible", "I barely slept, or kept waking up all night."],
