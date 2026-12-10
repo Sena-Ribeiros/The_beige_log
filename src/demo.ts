@@ -57,7 +57,8 @@ export function demoLog(days = 300): BeigeLog {
     const pct = (h: number) => Math.round((h / total) * 100);
     const work = onTrip ? 0 : weekend ? r() * 2 : 6 + workload;
     const timeUse = `${date} | day ${total}h | Sleep ${pct(sleep)}%, PhD ${pct(work)}%` + (exercise ? `, Physical Hobby ${pct(exercise / 60)}%` : "") + `, Artistic Hobby ${pct(2 + r() * 3)}%, Logistics ${pct(1 + r())}% | ` +
-      (gfH || friendsH || familyH ? "with " + [gfH ? `gf ${pct(gfH)}%` : "", friendsH ? `friends ${pct(friendsH)}%` : "", familyH ? `family ${pct(familyH)}%` : ""].filter(Boolean).join(", ") : "with none") + ` | unlogged ${clamp(r() * 8, 0, 10)}%`;
+      (gfH || friendsH || familyH ? "with " + [gfH ? `gf ${pct(gfH)}%` : "", friendsH ? `friends ${pct(friendsH)}%` : "", familyH ? `family ${pct(familyH)}%` : ""].filter(Boolean).join(", ") : "with none") + ` | unlogged ${clamp(r() * 8, 0, 10)}%` +
+      (i >= days - 60 ? ` | screen: phone ${(2 + stress * 0.6 + r() * 2).toFixed(1)}h, laptop ${(0.5 + r() * 2).toFixed(1)}h, YouTube ${(0.5 + r() * 1.5).toFixed(1)}h, Instagram ${(0.3 + r()).toFixed(1)}h, unlocks ${Math.round(50 + r() * 60)}` : "");
     const late = r() < 0.06 ? 2 + Math.floor(r() * 3) : r() < 0.2 ? 1 : 0;
     const at = (d: number, hour: number) => new Date(`${addDays(date, d)}T${String(hour).padStart(2, "0")}:15:00`).toISOString();
     const e: DayEntry = {
