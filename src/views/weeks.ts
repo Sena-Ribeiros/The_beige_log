@@ -5,7 +5,7 @@
 
 import type { App } from "../main";
 import { ENERGY, MOOD_DAY, MOOD_MORNING, PRESENT, RUSHED, SLEEP_QUALITY, STRESS, WORKLOAD, Anchor, anchorLabel } from "../anchors";
-import { DayEntry, TimeUseReview, exerciseMinutes, familyHours, friendsHours, partnerHours, partnerWord, sleepHoursOf, todayISO } from "../model";
+import { DayEntry, TimeUseReview, exerciseMinutes, familyHours, friendsHours, laptopHours, partnerHours, partnerWord, phoneHours, phoneUnlocks, videoSocialHours, sleepHoursOf, todayISO } from "../model";
 import { addDays, mean } from "../stats";
 import { parseTimeUse } from "../timeuse";
 import { h, prettyDate } from "../ui";
@@ -101,6 +101,10 @@ function timeSummary(app: App, start: string, end: string): HTMLElement | "" {
   if (fr !== undefined) rows.push(["With friends", fmtH(fr)]);
   if (fa !== undefined) rows.push(["With family", fmtH(fa)]);
   if (ex !== undefined) rows.push(["Exercise", `${Math.round(ex)} min`]);
+  const ph = avg(es, phoneHours), lp = avg(es, laptopHours), vs = avg(es, videoSocialHours), ul = avg(es, phoneUnlocks);
+  if (ph) rows.push(["Phone", `${fmtH(ph.value)} a day${ul ? `, ${Math.round(ul.value)} unlocks` : ""}`]);
+  if (lp) rows.push(["Laptop", `${fmtH(lp.value)} a day`]);
+  if (vs) rows.push(["Video and social", `${fmtH(vs.value)} a day`]);
   const totals = new Map<string, number>();
   for (const e of es) {
     const t = parseTimeUse(e.timeUse);

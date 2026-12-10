@@ -124,6 +124,8 @@ export function parseReview(f: TimeUseFile): Review | undefined {
   const corrected: { date: string; line: string }[] = [];
   if (cut >= 0) {
     for (const raw of rest.slice(cut + 1)) {
+      // A later section (for example "Screen days" with screen time lines) ends the list.
+      if (/^[#*\s]*screen days[*:\s]*$/i.test(raw.trim())) break;
       const line = unquote(raw.replace(/^\s*[-*]\s+/, ""));
       const t = line ? parseTimeUse(line) : undefined;
       if (t?.date) corrected.push({ date: t.date, line });

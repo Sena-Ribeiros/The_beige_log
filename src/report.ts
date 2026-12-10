@@ -4,7 +4,7 @@
 
 import type { App } from "./main";
 import { Anchor, RESTED, WAKE_EASE, WAKE_HOW, ENERGY, FAMILY, FRIENDS, MOOD_DAY, MOOD_MORNING, PARTNER, PRESENT, RUSHED, SLEEP_QUALITY, STRESS, WORKLOAD, anchorLabel } from "./anchors";
-import { DayEntry, EVENT_FEELS, EVENT_SIZES, RatedEntry, exerciseMinutes, familyHours, friendsHours, isLate, isRated, partnerHours, partnerWord, sleepHoursOf, todayISO } from "./model";
+import { DayEntry, EVENT_FEELS, EVENT_SIZES, RatedEntry, exerciseMinutes, familyHours, friendsHours, isLate, laptopHours, phoneHours, phoneUnlocks, videoSocialHours, isRated, partnerHours, partnerWord, sleepHoursOf, todayISO } from "./model";
 import { DIFFICULTY, GAD7, PHQ9, QUESTIONNAIRES, SWLS, band, score } from "./questionnaires";
 import { EARLY_WARNING_TEXT, earlyWarningState, insightsFor } from "./insights";
 import { addDays, dateToNum, dynamicsOf, mean, sd } from "./stats";
@@ -111,6 +111,10 @@ ${row("Hours with friends", friendsHours, undefined, " h")}
 ${row("Relationships with family (1 to 5)", (e) => e.family, FAMILY)}
 ${row("Hours with family", familyHours, undefined, " h")}
 ${row("Exercise minutes", exerciseMinutes, undefined, " min")}
+${row("Phone screen time", phoneHours, undefined, " h")}
+${row("Laptop screen time", laptopHours, undefined, " h")}
+${row("Video and social apps", videoSocialHours, undefined, " h")}
+${row("Phone unlocks", phoneUnlocks)}
 </tbody></table>`);
 
   if (rated.length >= 2 && !o.word) parts.push(`<h2>Evening mood</h2><p class="small">Dots are single days; the line is the 7-day average.</p>${moodSvg(rated, start, end)}`);

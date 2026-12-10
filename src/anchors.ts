@@ -90,22 +90,25 @@ export const WAKE_EASE = make([
   ["Very easy", "I was awake and ready to go."],
 ]);
 
-/** How the person woke up. Not a scale: each answer is its own kind of morning. */
+/**
+ * How the person woke up. Not a scale: each answer is its own kind of morning.
+ * "Too early" and "Overslept" mean waking on one's own, without the alarm; snoozing a lot is its own answer.
+ */
 export const WAKE_HOW = make([
   ["On my own, on time", "No alarm needed; I woke up around when I wanted."],
   ["Alarm, up at once", "I got up when the alarm rang."],
   ["Alarm, snoozed a little", "One or two snoozes, then up."],
   ["Alarm, snoozed a lot", "Several snoozes, or a long time lying in bed."],
-  ["Too early", "Earlier than I wanted, and I couldn't fall back asleep."],
-  ["Overslept", "Later than I wanted; I missed the time I had planned."],
+  ["Too early", "On my own, without the alarm, earlier than I wanted, and I couldn't fall back asleep."],
+  ["Overslept", "On my own, without the alarm, later than I wanted (no alarm set, or it didn't ring)."],
 ]);
 
 export const SLEEP_QUALITY = make([
-  ["Terrible", "I barely slept, or kept waking up. I'm exhausted."],
-  ["Poor", "Restless sleep; I woke up tired."],
+  ["Terrible", "I barely slept, or kept waking up all night."],
+  ["Poor", "Restless, broken sleep."],
   ["Okay", "Fine, but not great."],
-  ["Good", "I slept well and woke up fairly rested."],
-  ["Great", "Deep sleep; I woke up fully rested."],
+  ["Good", "I slept well, with few interruptions."],
+  ["Great", "Deep, unbroken sleep."],
 ]);
 
 export const PARTNER = make([

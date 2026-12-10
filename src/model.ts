@@ -1,7 +1,7 @@
 // The shape of a .beigelog file. The file is plain JSON so it stays readable
 // in any text editor and can be opened from anywhere, like an Obsidian vault.
 
-import { categoryHours, exerciseCategoryFor, parseTimeUse } from "./timeuse";
+import { categoryHours, exerciseCategoryFor, parseTimeUse, screenHours, socialHours } from "./timeuse";
 
 export const FILE_FORMAT = "the-beige-log";
 export const FILE_VERSION = 2;
@@ -281,6 +281,13 @@ export function exerciseMinutes(e: DayEntry): number | undefined {
   return Math.round((cat ? categoryHours(t, cat) ?? 0 : 0) * 60);
 }
 
+/** Screen time from the time use line, for finished days only (a day logged "so far" would undercount). */
+const finishedScreen = (e: DayEntry) => { const t = parseTimeUse(e.timeUse); return t?.screen && !t.screen.soFar ? t : undefined; };
+export const phoneHours = (e: DayEntry) => screenHours(finishedScreen(e), "phone");
+export const laptopHours = (e: DayEntry) => screenHours(finishedScreen(e), "laptop");
+export const videoSocialHours = (e: DayEntry) => socialHours(finishedScreen(e));
+export const phoneUnlocks = (e: DayEntry) => finishedScreen(e)?.screen?.unlocks;
+
 /** A number the statistics can work with, read from an entry. */
 export interface Factor {
   key: string;
@@ -309,6 +316,10 @@ export const FACTORS: Factor[] = [
   { key: "family", label: "Relationships with family", get: field("family") },
   { key: "familyHours", label: "Time with family", get: familyHours },
   { key: "exercise", label: "Exercise minutes", get: exerciseMinutes },
+  { key: "phoneHours", label: "Phone screen time", get: phoneHours },
+  { key: "laptopHours", label: "Laptop screen time", get: laptopHours },
+  { key: "videoSocialHours", label: "Time on video and social apps", get: videoSocialHours },
+  { key: "phoneUnlocks", label: "Phone unlocks", get: phoneUnlocks },
 ];
 
 /** Factors from the time use lines (hours per category), added when present. */
