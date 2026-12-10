@@ -52,7 +52,7 @@ export function settingsView(page: HTMLElement, app: App) {
     ),
     h("section", { class: "card" },
       h("h2", {}, "Time use from Google Drive"),
-      h("p", {}, "Optional. If you use the time use audit skill, it saves one file per day in a Google Drive folder. Choose that folder here (on this computer it is inside your Google Drive folder, for example ", h("code", {}, "G:\\My Drive\\Beige Log Time Audit"), ") and press Update time audit on the Today page after running the skill. The app then fills in each day's time use and analysis, and the weekly reviews. It only reads the folder when you press that button (or Read now here)."),
+      h("p", {}, "Optional. If you use the time use audit skill, it saves one file per day in a Google Drive folder. Choose that folder here (on this computer it is inside your Google Drive folder, for example ", h("code", {}, "G:\\My Drive\\Main folder\\Work, Docs and Life\\Health\\The Beige Log\\Beige Log Time Audit"), ") and press Update time audit on the Today page after running the skill. The app then fills in each day's time use and analysis, and the weekly reviews. It only reads the folder when you press that button (or Read now here)."),
       h("p", { class: "muted" }, "The app only reads the folder and never changes it. Without a folder, everything else works the same: paste the line by hand, or skip time use."),
       h("div", { class: "field" }, h("label", {}, "Folder"), h("div", { class: "path" }, folder ?? "None")),
       status,
