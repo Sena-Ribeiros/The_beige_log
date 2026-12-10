@@ -128,8 +128,7 @@ pub struct Reminder {
     id: i32,
     title: String,
     body: String,
-    hour: u8,
-    minute: u8,
+    at_ms: i64, // when it fires, in milliseconds since 1970
 }
 
 fn notifications_allowed(app: &AppHandle) -> Result<bool, String> {
@@ -143,11 +142,13 @@ fn notifications_allowed(app: &AppHandle) -> Result<bool, String> {
     Ok(n.request_permission().map_err(err)? == PermissionState::Granted)
 }
 
-/// Cancels the given reminder ids and schedules the ones given, every day at their time.
+/// Cancels the given reminder ids and schedules the ones given, each once at its own time.
+/// (The plugin's daily repeat can't be read by its Android side, so the app schedules the
+/// coming weeks one day at a time and tops them up whenever it opens or saves.)
 /// Returns false if the phone does not allow notifications for the app.
 #[tauri::command]
 pub async fn android_set_reminders(app: AppHandle, cancel: Vec<i32>, reminders: Vec<Reminder>) -> Result<bool, String> {
-    use tauri_plugin_notification::{NotificationExt, Schedule, ScheduleInterval};
+    use tauri_plugin_notification::{NotificationExt, Schedule};
     let _ = app.notification().cancel(cancel);
     if reminders.is_empty() {
         return Ok(true);
@@ -156,15 +157,13 @@ pub async fn android_set_reminders(app: AppHandle, cancel: Vec<i32>, reminders: 
         return Ok(false);
     }
     for r in reminders {
+        let date = time::OffsetDateTime::from_unix_timestamp(r.at_ms.div_euclid(1000)).map_err(err)?;
         app.notification()
             .builder()
             .id(r.id)
             .title(r.title)
             .body(r.body)
-            .schedule(Schedule::Interval {
-                interval: ScheduleInterval { hour: Some(r.hour), minute: Some(r.minute), second: Some(0), ..Default::default() },
-                allow_while_idle: true,
-            })
+            .schedule(Schedule::At { date, repeating: false, allow_while_idle: true })
             .show()
             .map_err(|e| format!("Could not set the reminder: {}", e))?;
     }

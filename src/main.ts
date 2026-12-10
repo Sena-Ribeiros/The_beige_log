@@ -13,7 +13,7 @@ import { calendarView } from "./views/calendar";
 import { weeksView } from "./views/weeks";
 import { settingsView } from "./views/settings";
 import { setExerciseCategory } from "./timeuse";
-import { startReminders } from "./reminders";
+import { refreshReminders, startReminders } from "./reminders";
 
 export interface App {
   log: BeigeLog;
@@ -48,7 +48,9 @@ function open(handle: LogHandle, log: BeigeLog) {
     handle,
     persist: async () => {
       try {
-        if (await save(handle, log)) {
+        const merged = await save(handle, log);
+        refreshReminders();
+        if (merged) {
           toast("Also brought in what your other device saved");
           // Let the page finish its own save steps first, then redraw with everything.
           const was = current;
@@ -63,6 +65,7 @@ function open(handle: LogHandle, log: BeigeLog) {
   };
   setExerciseCategory(log.settings?.exerciseCategory);
   setPeople(log.settings?.people);
+  refreshReminders();
   render("today"); // the Today page reads the linked time use folder, if there is one
 }
 

@@ -3733,6 +3733,7 @@ dependencies = [
  "tauri-plugin-android-fs",
  "tauri-plugin-dialog",
  "tauri-plugin-notification",
+ "time",
 ]
 
 [[package]]
