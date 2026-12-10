@@ -1,7 +1,7 @@
 import type { App } from "../main";
 import { peopleForm } from "./people";
 import { habitsEditor } from "./habits";
-import { isDesktop } from "../storage";
+import { isDesktop, isPhoneApp } from "../storage";
 import { allCategories, setExerciseCategory } from "../timeuse";
 import { lastRead, pickFolder, setTimeUseFolder, syncTimeUse, timeUseFolder } from "../timeusefolder";
 import { h, toast } from "../ui";
@@ -69,7 +69,8 @@ export function settingsView(page: HTMLElement, app: App) {
         folder ? h("button", { onclick: readNow }, "Read now") : "",
         folder ? h("button", { class: "quiet danger", onclick: () => { setTimeUseFolder(app.handle, undefined); app.go("settings"); } }, "Stop using the folder") : "",
       ),
-      !isDesktop ? h("p", { class: "fine" }, "Reading a folder only works in the desktop app.") : "",
+      isPhoneApp ? h("p", { class: "fine" }, "The phone app doesn't read the folder. The computer app reads it, and the days it fills in reach the phone through the shared log. On the phone you can paste the skill's answer on the Today page.")
+        : !isDesktop ? h("p", { class: "fine" }, "Reading a folder only works in the desktop app.") : "",
     ),
     h("section", { class: "card" },
       h("h2", {}, "Exercise"),

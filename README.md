@@ -11,12 +11,27 @@ Life is rarely black or white, and mood is mostly somewhere in between: beige.
 
 Every push to `main` builds a fresh installer automatically.
 
+## Install on Android
+
+1. Open the **Actions** tab of this repository and click the latest green **Build Android app** run.
+2. Under **Artifacts**, download **The-Beige-Log-Android-app** on the phone (or on the computer and copy it over) and unzip it.
+3. Tap `The-Beige-Log.apk`. Android asks to allow installing apps from this source (your browser or file manager): allow it, then tap **Install**. Play Protect may warn that the app is unknown, because it is not from the Play Store: choose **Install anyway**.
+4. In the app, tap **Open a log**. The phone's file picker opens: tap the menu, choose **Drive**, and pick the same `.beigelog` file the computer uses. The app remembers it and reopens it next time.
+
+Every push to `main` builds a fresh Android app too. New builds install over the old one when the repository has the signing key secrets (`ANDROID_KEYSTORE_BASE64` and `ANDROID_KEYSTORE_PASSWORD`); without them each build is signed with a new key, so uninstall the old app first (the log itself is safe in Drive).
+
+## Using the computer and the phone together
+
+Both apps open the same `.beigelog` file in Google Drive. Before every save, the app reads the file again and merges: what you changed on this device wins for those answers, and everything the other device saved is kept, even on the same day (for example the morning written on the phone and the time use added on the computer). When you come back to the app, it reads the file again and shows what the other device saved. Drive needs a moment to sync, so give it a few seconds after saving on one device before opening the other.
+
+The phone app does not read the time use folder (Google Drive doesn't let phone apps open folders). The computer app reads it, and the days it fills in reach the phone through the shared log. On the phone you can still paste the time_audit answer on the Today page. Reports are saved as a Word file or a web page; for a PDF, open the web page in Chrome and use Share, Print, Save as PDF.
+
 ## How your data is stored
 
 - Each journal is a single file with the `.beigelog` extension (plain JSON, readable in any text editor). It grows by roughly 1 KB per day.
 - The app opens a log wherever it is, much like an Obsidian vault: keep yours in your Google Drive folder, and someone else can open their own file on their own computer.
 - The app reopens the last log on start and remembers recent logs.
-- Every save keeps the previous version next to the log as `.beigelog.bak`.
+- Every save keeps the previous version next to the log as `.beigelog.bak` (on the phone, inside the app's own storage).
 - Log files never belong in this repository. `.gitignore` blocks `*.beigelog` files as a second safety net.
 - Nothing is sent anywhere. All statistics and insights are computed on your computer.
 
@@ -46,6 +61,7 @@ npm install
 npm run tauri dev     # run the desktop app with live reload
 npm run dev           # or just the interface in a browser; add ?demo to the address for made-up data
 npm run tauri build   # build an installer for this computer
+npx tauri android init && npx tauri android dev   # run on a phone or emulator (needs Android Studio, the SDK and NDK)
 ```
 
-The interface is TypeScript with no framework (`src/`). The small Rust back end in `src-tauri/` only reads and writes `.beigelog` files.
+The interface is TypeScript with no framework (`src/`). The small Rust back end in `src-tauri/` only reads and writes `.beigelog` files. On Android it uses the system file picker through `tauri-plugin-android-fs` (`src-tauri/src/android.rs`), and the phone layout is the same interface with a bottom bar below 700 pixels wide. `src/merge.ts` merges the two devices' changes.

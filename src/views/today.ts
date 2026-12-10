@@ -2,9 +2,11 @@ import type { App } from "../main";
 import { ENERGY, FAMILY, FRIENDS, RESTED, RESTED_QUESTION, WAKE_EASE, WAKE_HOW, MOOD_DAY, MOOD_MORNING, PARTNER, PRESENT, RUSHED, SLEEP_QUALITY, STRESS, WORKLOAD } from "../anchors";
 import { DayEntry, TIME_TOGETHER, activeHabits, currentPeople, daysLate, partnerWord, todayISO } from "../model";
 import { addDays, dateToNum } from "../stats";
+import { mergeEntry } from "../merge";
+import { isPhoneApp } from "../storage";
 import { pickThought, thoughtById } from "../thoughts";
 import { describeTimeUse, parseTimeUse } from "../timeuse";
-import { choice, h, prettyDate, showModal, tagInput, toast } from "../ui";
+import { choice, confirmBox, h, prettyDate, showModal, tagInput, toast } from "../ui";
 import { lastRead, pickFolder, setTimeUseFolder, syncTimeUse, timeUseFolder } from "../timeusefolder";
 
 const MORNING_KEYS: (keyof DayEntry)[] = ["morningMood", "sleepQuality", "rested", "wakeEase", "wakeHow"];
@@ -29,9 +31,12 @@ export function todayView(page: HTMLElement, app: App, dateArg?: string) {
   const date = dateArg ?? todayISO();
   const existing = app.log.entries.find((e) => e.date === date);
   const draft: DayEntry = existing ? structuredClone(existing) : { date, activities: [], tags: [], updatedAt: "" };
+  const original = existing ? JSON.stringify(existing) : undefined; // to merge with the other device on save
   let dirty = false;
-  const status = h("span", { class: "muted" });
+  app.pageDirty = () => dirty;
+  const status = h("span", { class: "muted save-status" });
   const setStatus = () => {
+    status.classList.toggle("unsaved", dirty);
     status.textContent = dirty ? "Unsaved changes" : existing ? `Last saved ${new Date(existing.updatedAt).toLocaleString()}` : "Not logged yet";
   };
   const touch = () => { dirty = true; setStatus(); };
@@ -82,7 +87,9 @@ export function todayView(page: HTMLElement, app: App, dateArg?: string) {
     const input = h("textarea", {
       rows: 2,
       class: "mono prompt",
-      placeholder: "Go to Claude and run time_audit. When you come back, press Update time audit below, or paste its answer here.",
+      placeholder: isPhoneApp
+        ? "Go to Claude and run time_audit, then paste its whole answer here. The computer app can also fill this in from the Drive folder."
+        : "Go to Claude and run time_audit. When you come back, press Update time audit below, or paste its answer here.",
     });
     const preview = h("p", { class: "hint block" });
     input.addEventListener("input", () => {
@@ -107,7 +114,7 @@ export function todayView(page: HTMLElement, app: App, dateArg?: string) {
       t ? h("p", { class: "derived" }, `${describeTimeUse(t)}.`) : "",
       draft.timeUseAnalysis ? h("details", { class: "analysis" }, h("summary", {}, "Time use analysis for this day"), h("div", { class: "analysis-text" }, draft.timeUseAnalysis)) : "",
       t ? h("details", { class: "analysis" }, h("summary", {}, "Paste a line by hand instead"), input, preview) : h("div", {}, input, preview),
-      h("div", { class: "row-end" }, check),
+      isPhoneApp ? "" : h("div", { class: "row-end" }, check),
     );
   };
 
@@ -155,7 +162,9 @@ export function todayView(page: HTMLElement, app: App, dateArg?: string) {
     if (nothing && !pendingTimeUse) return toast("Fill in at least one thing before saving.", "error");
     draft.updatedAt = now;
     const i = app.log.entries.findIndex((e) => e.date === date);
-    if (!nothing) { if (i >= 0) app.log.entries[i] = draft; else app.log.entries.push(draft); }
+    // If the other device saved this day since the page opened, keep its answers too.
+    const saving = i >= 0 && JSON.stringify(app.log.entries[i]) !== original ? mergeEntry(original ? JSON.parse(original) : undefined, draft, app.log.entries[i]) : draft;
+    if (!nothing) { if (i >= 0) app.log.entries[i] = saving; else app.log.entries.push(saving); }
     if (pendingTimeUse) {
       const p = pendingTimeUse;
       const t = app.log.entries.find((e) => e.date === p.date);
@@ -170,23 +179,23 @@ export function todayView(page: HTMLElement, app: App, dateArg?: string) {
   } }, "Save");
 
   const delBtn = existing ? h("button", { class: "danger quiet", onclick: async () => {
-    if (!window.confirm(`Delete everything logged for ${prettyDate(date)}?`)) return;
+    if (!(await confirmBox(`Delete everything logged for ${prettyDate(date)}?`, "Delete"))) return;
     app.log.entries = app.log.entries.filter((e) => e.date !== date);
     await app.persist();
     toast("Day deleted");
     app.go("today", date);
   } }, "Delete this day") : null;
 
-  const goTo = (d: string) => {
-    if (dirty && !window.confirm("You have unsaved changes. Leave this day anyway?")) return false;
+  const goTo = async (d: string) => {
+    if (dirty && !(await confirmBox("You have unsaved changes. Leave this day anyway?", "Leave", "Stay"))) return false;
     app.go("today", d);
     return true;
   };
   const picker = h("input", { type: "date", value: date, max: todayISO() });
-  picker.addEventListener("change", () => { if (picker.value && !goTo(picker.value)) picker.value = date; });
+  picker.addEventListener("change", async () => { if (picker.value && !(await goTo(picker.value))) picker.value = date; });
 
   const thoughtLink = thoughtById(draft.thoughtId)
-    ? h("button", { class: "link", onclick: () => showThought(draft.thoughtId) }, "💡 Thought for the day")
+    ? h("button", { class: "link thought-link", "aria-label": "Thought for the day", title: "Thought for the day", onclick: () => showThought(draft.thoughtId) }, "💡", h("span", { class: "label" }, " Thought for the day"))
     : null;
 
   const lastCheck = [...app.log.checkins].sort((a, b) => b.date.localeCompare(a.date))[0];

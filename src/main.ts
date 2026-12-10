@@ -1,9 +1,9 @@
 import { BeigeLog, setPeople } from "./model";
 import { askPeople } from "./views/people";
 import { showReportDialog } from "./report";
-import { LogHandle, createNew, forgetRecent, isDesktop, openPath, pickAndOpen, recentFiles, save } from "./storage";
+import { LogHandle, createNew, displayPath, forgetRecent, isTauri, openPath, pickAndOpen, recentFiles, refresh, save } from "./storage";
 import { demoLog } from "./demo";
-import { h, toast } from "./ui";
+import { h, showModal, toast } from "./ui";
 import { todayView } from "./views/today";
 import { journalView } from "./views/journal";
 import { insightsView } from "./views/insights";
@@ -19,6 +19,8 @@ export interface App {
   handle: LogHandle;
   persist: () => Promise<void>;
   go: (tab: Tab, arg?: string) => void;
+  /** Set by a page with a form, so changes from the other device don't wipe unsaved answers. */
+  pageDirty?: () => boolean;
 }
 
 export type Tab = "today" | "journal" | "weeks" | "calendar" | "insights" | "events" | "checkin" | "settings";
@@ -32,8 +34,12 @@ const TABS: { id: Tab; label: string }[] = [
   { id: "checkin", label: "Check-in" },
 ];
 
+// On a phone the four main pages sit in a bar at the bottom, and the rest under More.
+const PHONE_TABS: Tab[] = ["today", "journal", "weeks", "insights"];
+
 const root = document.getElementById("app")!;
 let app: App | undefined;
+let current: { tab: Tab; arg?: string } = { tab: "today" };
 
 function open(handle: LogHandle, log: BeigeLog) {
   app = {
@@ -41,7 +47,12 @@ function open(handle: LogHandle, log: BeigeLog) {
     handle,
     persist: async () => {
       try {
-        await save(handle, log);
+        if (await save(handle, log)) {
+          toast("Also brought in what your other device saved");
+          // Let the page finish its own save steps first, then redraw with everything.
+          const was = current;
+          setTimeout(() => { if (app?.log === log && current === was) render(was.tab, was.arg); }, 0);
+        }
       } catch (e) {
         toast("Could not save: " + (e as Error).message, "error");
         throw e;
@@ -66,7 +77,7 @@ async function attempt(fn: () => Promise<{ handle: LogHandle; log: BeigeLog } | 
 }
 
 function welcome() {
-  const recents = isDesktop ? recentFiles() : [];
+  const recents = isTauri ? recentFiles() : [];
   root.replaceChildren(
     h("main", { class: "welcome" },
       h("div", { class: "welcome-card" },
@@ -91,8 +102,8 @@ function welcome() {
         recents.length > 0 && h("div", { class: "recents" },
           h("h2", {}, "Recent logs"),
           ...recents.map((r) => h("div", { class: "recent" },
-            h("button", { class: "link", title: r.path, onclick: () => attempt(() => openPath(r.path)) },
-              h("strong", {}, r.name), h("span", { class: "muted" }, r.path)),
+            h("button", { class: "link", title: displayPath(r.path), onclick: () => attempt(() => openPath(r.path, r.name)) },
+              h("strong", {}, r.name), h("span", { class: "muted" }, displayPath(r.path))),
             h("button", { class: "icon", "aria-label": `Remove ${r.name} from this list`, title: "Remove from list (the file is not deleted)", onclick: () => { forgetRecent(r.path); welcome(); } }, "×"),
           )),
         ),
@@ -105,11 +116,32 @@ function welcome() {
   );
 }
 
+/** The phone's More menu: the other pages and the log actions. */
+function moreMenu(a: App, tab: Tab) {
+  let close = () => {};
+  const item = (label: string, on: boolean, fn: () => void) =>
+    h("button", { class: on ? "more-item on" : "more-item", onclick: () => { close(); fn(); } }, label);
+  close = showModal("More", "more-menu", [
+    h("h2", {}, "More"),
+    ...TABS.filter((t) => !PHONE_TABS.includes(t.id)).map((t) => item(t.label, t.id === tab, () => render(t.id))),
+    item("Settings", tab === "settings", () => render("settings")),
+    item("Export report", false, () => showReportDialog(a)),
+    item("Switch log", false, () => { app = undefined; welcome(); }),
+    h("p", { class: "fine" }, "Open log: ", a.handle.name),
+  ]);
+}
+
 function render(tab: Tab, arg?: string) {
   if (!app) return welcome();
   const a = app;
+  a.pageDirty = undefined;
+  current = { tab, arg };
   const nav = h("nav", { class: "tabs" },
     ...TABS.map((t) => h("button", { class: t.id === tab ? "tab on" : "tab", onclick: () => render(t.id) }, t.label)));
+  const inMore = !PHONE_TABS.includes(tab);
+  const bottom = h("nav", { class: "bottom-tabs", "aria-label": "Pages" },
+    ...PHONE_TABS.map((id) => h("button", { class: id === tab ? "on" : "", onclick: () => render(id) }, TABS.find((t) => t.id === id)!.label)),
+    h("button", { class: inMore ? "on" : "", onclick: () => moreMenu(a, tab) }, inMore ? (TABS.find((t) => t.id === tab)?.label ?? "Settings") : "More"));
   const header = h("header", { class: "top" },
     h("div", { class: "brand" }, h("span", { class: "brand-dot", "aria-hidden": "true" }), "The Beige Log"),
     nav,
@@ -121,7 +153,7 @@ function render(tab: Tab, arg?: string) {
     ),
   );
   const body = h("main", { class: "page" });
-  root.replaceChildren(header, body);
+  root.replaceChildren(header, body, bottom);
   const views = { today: todayView, journal: journalView, weeks: weeksView, calendar: calendarView, insights: insightsView, events: eventsView, checkin: checkinView, settings: settingsView };
   views[tab](body, a, arg);
   window.scrollTo(0, 0);
@@ -134,12 +166,35 @@ window.addEventListener("keydown", (e) => {
   if (i >= 0 && i < TABS.length) { e.preventDefault(); render(TABS[i].id); }
 });
 
+// When the app comes back to the front (the phone woke up, or you switched back to the
+// window), read the file again so what the other device saved shows up.
+let checking = false;
+async function bringInOtherDevice() {
+  if (!app || checking || document.visibilityState !== "visible") return;
+  const a = app;
+  // Never redraw over unsaved answers (pages with forms); saving merges anyway.
+  if (a.pageDirty?.() || ["checkin", "events", "settings"].includes(current.tab)) return;
+  checking = true;
+  try {
+    if (await refresh(a.handle, a.log) && app === a && !document.querySelector(".modal-back") && !a.pageDirty?.()) {
+      render(current.tab, current.arg);
+      toast("Updated with what your other device saved");
+    }
+  } catch (e) {
+    toast((e as Error).message, "error");
+  } finally {
+    checking = false;
+  }
+}
+document.addEventListener("visibilitychange", bringInOtherDevice);
+window.addEventListener("focus", bringInOtherDevice);
+
 // Reopen the most recent log on start, like Obsidian reopens the last vault.
 (async () => {
-  const last = isDesktop ? recentFiles()[0] : undefined;
+  const last = isTauri ? recentFiles()[0] : undefined;
   if (last) {
     try {
-      const r = await openPath(last.path);
+      const r = await openPath(last.path, last.name);
       return open(r.handle, r.log);
     } catch {
       toast(`Couldn't reopen ${last.name}. It may have been moved.`, "error");

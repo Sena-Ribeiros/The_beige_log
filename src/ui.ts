@@ -135,3 +135,24 @@ export function showModal(label: string, cls: string, content: (Node | string)[]
   (overlay.querySelector(".row-end button.primary") as HTMLButtonElement).focus();
   return close;
 }
+
+/**
+ * A yes or no question in the app's own pop-up. Used instead of window.confirm,
+ * which the Android web view does not always show.
+ */
+export function confirmBox(message: string, yes = "Yes", no = "Cancel"): Promise<boolean> {
+  return new Promise((resolve) => {
+    let done = false;
+    const finish = (v: boolean) => { if (done) return; done = true; overlay.remove(); window.removeEventListener("keydown", onKey); resolve(v); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") finish(false); };
+    const overlay = h("div", { class: "modal-back", onclick: (e: Event) => { if (e.target === overlay) finish(false); } },
+      h("div", { class: "modal confirm-box", role: "alertdialog", "aria-modal": "true", "aria-label": message },
+        h("p", {}, message),
+        h("div", { class: "row-end" },
+          h("button", { onclick: () => finish(false) }, no),
+          h("button", { class: "primary", onclick: () => finish(true) }, yes))));
+    window.addEventListener("keydown", onKey);
+    document.body.append(overlay);
+    (overlay.querySelector(".row-end button.primary") as HTMLButtonElement).focus();
+  });
+}

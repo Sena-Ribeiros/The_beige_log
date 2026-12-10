@@ -1,0 +1,83 @@
+name: Build Android app
+
+on:
+  push:
+    branches: [main, claude/project-thread-y1nq5i]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: android-actions/setup-android@v3
+
+      - name: Install the Android NDK
+        run: |
+          sdkmanager --install "ndk;27.2.12479018"
+          echo "NDK_HOME=$ANDROID_SDK_ROOT/ndk/27.2.12479018" >> "$GITHUB_ENV"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - run: npm ci
+
+      # The Android project is generated fresh on every build, then given the app's icons.
+      - name: Create the Android project
+        run: |
+          npx tauri android init --ci
+          npx tauri icon src-tauri/icons/icon.png
+
+      # Modern Android phones are 64 bit ARM, so only that is built (smaller and faster).
+      - name: Build the app
+        run: npx tauri android build --apk --target aarch64 --ci
+
+      # Android only installs signed apps. With the two repository secrets set, every build is
+      # signed with the same key, so a new build installs over the old one. Without them a
+      # temporary key is made, and the old app must be uninstalled before installing a new build.
+      - name: Sign the app
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          BT="$ANDROID_SDK_ROOT/build-tools/$(ls "$ANDROID_SDK_ROOT/build-tools" | sort -V | tail -1)"
+          UNSIGNED=$(find src-tauri/gen/android/app/build/outputs/apk -name '*release*.apk' | head -1)
+          echo "Unsigned app: $UNSIGNED"
+          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$KEYSTORE_PASSWORD" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+            PASS="$KEYSTORE_PASSWORD"
+          else
+            echo "::warning::No signing key in the repository secrets. Using a temporary key: uninstall the old app before installing this build."
+            PASS=$(openssl rand -hex 16)
+            keytool -genkeypair -keystore "$RUNNER_TEMP/release.jks" -alias beigelog -keyalg RSA -keysize 2048 \
+              -validity 10000 -storepass "$PASS" -keypass "$PASS" -dname "CN=The Beige Log"
+          fi
+          mkdir -p out
+          "$BT/zipalign" -f -p 4 "$UNSIGNED" "$RUNNER_TEMP/aligned.apk"
+          "$BT/apksigner" sign --ks "$RUNNER_TEMP/release.jks" --ks-pass "pass:$PASS" \
+            --out "out/The-Beige-Log.apk" "$RUNNER_TEMP/aligned.apk"
+          "$BT/apksigner" verify out/The-Beige-Log.apk
+          rm -f "$RUNNER_TEMP/release.jks"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: The-Beige-Log-Android-app
+          path: out/The-Beige-Log.apk
+          retention-days: 90

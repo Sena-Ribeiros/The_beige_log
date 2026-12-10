@@ -13,3 +13,8 @@ dist/
 src-tauri/target/
 .DS_Store
 Thumbs.db
+
+# Android signing keys never belong in the repository
+*.jks
+*.keystore
+keystore.properties

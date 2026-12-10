@@ -1,6 +1,9 @@
 // The small back end of The Beige Log: it reads and writes .beigelog files, and
-// reads the optional folder of daily time use files.
+// reads the optional folder of daily time use files. On Android, files are
+// reached through the system file picker instead (see android.rs).
 // Everything else (forms, charts, insights) lives in the TypeScript front end.
+
+#![cfg_attr(target_os = "android", allow(dead_code))]
 
 use std::ffi::OsString;
 use std::fs;
@@ -96,11 +99,24 @@ fn write_report(path: String, contents: String) -> Result<(), String> {
     fs::write(&target, contents.as_bytes()).map_err(|e| format!("Could not save {}: {}", path, e))
 }
 
+#[cfg(target_os = "android")]
+mod android;
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
-        .plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![read_log, write_log, read_time_use_folder, write_report])
+    let builder = tauri::Builder::default().plugin(tauri_plugin_dialog::init());
+    #[cfg(target_os = "android")]
+    let builder = builder.plugin(tauri_plugin_android_fs::init()).invoke_handler(tauri::generate_handler![
+        android::android_pick_log,
+        android::android_create_log,
+        android::android_read_log,
+        android::android_write_log,
+        android::android_forget_log,
+        android::android_save_report,
+    ]);
+    #[cfg(not(target_os = "android"))]
+    let builder = builder.invoke_handler(tauri::generate_handler![read_log, write_log, read_time_use_folder, write_report]);
+    builder
         .run(tauri::generate_context!())
         .expect("error while running The Beige Log");
 }

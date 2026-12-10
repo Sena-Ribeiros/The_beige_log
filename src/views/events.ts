@@ -3,7 +3,7 @@ import { EVENT_CATEGORIES, EVENT_FEELS, EVENT_SIZES, EventCategory, LifeEvent, i
 import { lineChart } from "../charts";
 import { recoveryCurve, sortedEntries } from "../stats";
 import { dismiss, suggestEvents } from "../suggestions";
-import { choice, h, prettyDate, toast } from "../ui";
+import { choice, h, prettyDate, toast, confirmBox } from "../ui";
 
 
 export function eventsView(page: HTMLElement, app: App) {
@@ -102,7 +102,7 @@ export function eventsView(page: HTMLElement, app: App) {
           h("div", { class: "event-actions" },
             h("button", { class: "small", onclick: () => { form(e); window.scrollTo(0, 0); } }, "Edit"),
             h("button", { class: "small danger quiet", onclick: async () => {
-              if (!window.confirm(`Delete "${e.title}"?`)) return;
+              if (!(await confirmBox(`Delete "${e.title}"?`, "Delete"))) return;
               app.log.events = app.log.events.filter((x) => x.id !== e.id);
               await app.persist();
               draw();
