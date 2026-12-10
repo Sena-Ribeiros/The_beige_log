@@ -1,10 +1,11 @@
 import type { App } from "../main";
 import { peopleForm } from "./people";
 import { habitsEditor } from "./habits";
-import { isDesktop, isPhoneApp } from "../storage";
+import { isDesktop, isPhoneApp, isTauri } from "../storage";
 import { allCategories, setExerciseCategory } from "../timeuse";
 import { lastRead, pickFolder, setTimeUseFolder, syncTimeUse, timeUseFolder } from "../timeusefolder";
 import { h, toast } from "../ui";
+import { Part, reminderTimes, setReminderTimes } from "../reminders";
 
 export function settingsView(page: HTMLElement, app: App) {
   const folder = timeUseFolder(app.handle);
@@ -38,8 +39,34 @@ export function settingsView(page: HTMLElement, app: App) {
     toast("Saved");
   });
 
+  // Daily reminders, kept per device.
+  const times = reminderTimes();
+  const reminderRow = (part: Part, label: string, fallback: string) => {
+    const on = h("input", { type: "checkbox", id: `rem-${part}`, checked: !!times[part] });
+    const time = h("input", { type: "time", value: times[part] ?? fallback, disabled: !times[part], class: "short" });
+    const apply = async () => {
+      time.disabled = !on.checked;
+      const next = { ...reminderTimes(), [part]: on.checked && time.value ? time.value : undefined };
+      if (await setReminderTimes(next)) toast(on.checked ? `${label} reminder at ${time.value}` : `${label} reminder off`);
+      else { toast("Notifications are not allowed for The Beige Log. Turn them on in the phone's settings.", "error"); }
+    };
+    on.addEventListener("change", apply);
+    time.addEventListener("change", apply);
+    return h("div", { class: "reminder-row" }, h("label", { class: "check", for: `rem-${part}` }, on, ` ${label}`), time);
+  };
+
   page.append(
     h("h1", {}, "Settings"),
+    h("section", { class: "card" },
+      h("h2", {}, "Reminders"),
+      h("p", { class: "muted" }, "A notification each day to fill in the morning and the evening parts. These are set for this device only, so the phone and the computer can differ."),
+      reminderRow("morning", "Morning", "08:30"),
+      reminderRow("evening", "Evening", "21:30"),
+      h("p", { class: "fine" }, isPhoneApp
+        ? "The phone shows them every day at that time, even when the app is closed. If one stops after the phone restarts, open the app once and it is set again."
+        : isTauri ? "The computer shows them while the app is open (minimised is fine), and only if that part of today isn't written yet."
+        : "Reminders work in the phone and computer apps."),
+    ),
     h("section", { class: "card" },
       h("h2", {}, "Habits"),
       h("p", { class: "muted" }, "Good and bad habits to tick each day on the Today page."),

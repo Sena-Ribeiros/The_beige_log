@@ -13,6 +13,7 @@ import { calendarView } from "./views/calendar";
 import { weeksView } from "./views/weeks";
 import { settingsView } from "./views/settings";
 import { setExerciseCategory } from "./timeuse";
+import { startReminders } from "./reminders";
 
 export interface App {
   log: BeigeLog;
@@ -116,6 +117,19 @@ function welcome() {
   );
 }
 
+/** A small calendar drawing for the phone's top bar. */
+function calendarIcon(): SVGElement {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("width", "22");
+  svg.setAttribute("height", "22");
+  svg.setAttribute("aria-hidden", "true");
+  svg.innerHTML = '<rect x="3.5" y="5" width="17" height="15.5" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.7"/>'
+    + '<path d="M3.5 10h17M8 3v4M16 3v4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>'
+    + '<circle cx="8.5" cy="14.5" r="1.2" fill="currentColor"/><circle cx="12" cy="14.5" r="1.2" fill="currentColor"/><circle cx="15.5" cy="14.5" r="1.2" fill="currentColor"/>';
+  return svg;
+}
+
 /** The phone's More menu: the other pages and the log actions. */
 function moreMenu(a: App, tab: Tab) {
   let close = () => {};
@@ -123,7 +137,7 @@ function moreMenu(a: App, tab: Tab) {
     h("button", { class: on ? "more-item on" : "more-item", onclick: () => { close(); fn(); } }, label);
   close = showModal("More", "more-menu", [
     h("h2", {}, "More"),
-    ...TABS.filter((t) => !PHONE_TABS.includes(t.id)).map((t) => item(t.label, t.id === tab, () => render(t.id))),
+    ...TABS.map((t) => item(t.label, t.id === tab, () => render(t.id))),
     item("Settings", tab === "settings", () => render("settings")),
     item("Export report", false, () => showReportDialog(a)),
     item("Switch log", false, () => { app = undefined; welcome(); }),
@@ -147,6 +161,7 @@ function render(tab: Tab, arg?: string) {
     nav,
     h("div", { class: "file" },
       a.handle.demo ? h("span", { class: "file-name demo", title: a.handle.name }, "Demo") : "",
+      h("button", { class: tab === "calendar" ? "icon cal-button on" : "icon cal-button", "aria-label": "Calendar", title: "Calendar", onclick: () => render("calendar") }, calendarIcon()),
       h("button", { class: "small", title: "A report of your log to give to a psychologist or doctor", onclick: () => showReportDialog(a) }, "Export report"),
       h("button", { class: tab === "settings" ? "small on" : "small", onclick: () => render("settings") }, "Settings"),
       h("button", { class: "small", title: `Open log: ${a.handle.path ?? a.handle.name}`, onclick: () => { app = undefined; welcome(); } }, "Switch log"),
@@ -188,6 +203,8 @@ async function bringInOtherDevice() {
 }
 document.addEventListener("visibilitychange", bringInOtherDevice);
 window.addEventListener("focus", bringInOtherDevice);
+
+startReminders(() => app?.log);
 
 // Reopen the most recent log on start, like Obsidian reopens the last vault.
 (async () => {
