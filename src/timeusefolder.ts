@@ -6,7 +6,7 @@
 // Without a folder, the app works exactly as before.
 
 import { BeigeLog } from "./model";
-import { LogHandle, isDesktop } from "./storage";
+import { LogHandle, isDesktop, isPhoneApp } from "./storage";
 import { parseTimeUse } from "./timeuse";
 
 interface TimeUseFile {
@@ -69,6 +69,23 @@ export async function syncTimeUse(log: BeigeLog, handle: LogHandle): Promise<num
     lastRead = { at: new Date(), files: 0, days: 0, reviews: 0, changed: 0, error: String(e) };
     return 0;
   }
+  return applyFiles(log, files);
+}
+
+/**
+ * Phone: the system picker opens and you pick one or more time use files (for example
+ * the day's file in the Drive folder). Returns how many items changed, or undefined if cancelled.
+ */
+export async function importPickedFiles(log: BeigeLog): Promise<number | undefined> {
+  if (!isPhoneApp) return undefined;
+  const { invoke } = await import("@tauri-apps/api/core");
+  const files = await invoke<TimeUseFile[]>("android_pick_time_use_files");
+  if (!files.length) return undefined;
+  return applyFiles(log, files);
+}
+
+/** Copies what the files hold into the log. */
+function applyFiles(log: BeigeLog, files: TimeUseFile[]): number {
   const { days, reviews } = parseFolder(files);
   let changed = 0;
   const now = new Date().toISOString();

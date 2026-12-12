@@ -168,9 +168,9 @@ ${q.items.map((it, i) => `<tr><td>${i + 1}. ${esc(it)}</td>${withQ.map((c) => `<
       const asked = all.filter((e) => e.habits !== undefined);
       if (!asked.length) return "";
       const done = asked.filter((e) => e.habits!.includes(hb.id)).length;
-      return `<tr><td>${esc(hb.name)}</td><td>${hb.kind === "good" ? "Good" : "Bad"}</td><td>${done} of ${asked.length} days</td></tr>`;
+      return `<tr><td>${esc(hb.name)}</td><td>${hb.kind === "good" ? "Positive" : hb.kind === "bad" ? "Negative" : "Neutral"}</td><td>${done} of ${asked.length} days</td></tr>`;
     }).join("");
-    if (hrows) parts.push(`<h2>Habits</h2><table><thead><tr><th>Habit</th><th>Kind</th><th>Done</th></tr></thead><tbody>${hrows}</tbody></table>`);
+    if (hrows) parts.push(`<h2>Habits</h2><table><thead><tr><th>Habit</th><th>Connotation</th><th>Done</th></tr></thead><tbody>${hrows}</tbody></table>`);
   }
 
   // Life events.

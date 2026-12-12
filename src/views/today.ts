@@ -1,34 +1,55 @@
 import type { App } from "../main";
 import { ENERGY, FAMILY, FRIENDS, RESTED, RESTED_QUESTION, WAKE_EASE, WAKE_HOW, MOOD_DAY, MOOD_MORNING, PARTNER, PRESENT, RUSHED, SLEEP_QUALITY, STRESS, WORKLOAD } from "../anchors";
-import { DayEntry, TIME_TOGETHER, activeHabits, currentPeople, daysLate, partnerWord, todayISO } from "../model";
+import { DayEntry, TIME_TOGETHER, TIME_TOGETHER_ORDER, activeHabits, currentPeople, daysLate, eveningDaysLate, partnerWord, todayISO } from "../model";
 import { addDays, dateToNum } from "../stats";
 import { mergeEntry } from "../merge";
 import { isPhoneApp } from "../storage";
 import { pickThought, thoughtById } from "../thoughts";
 import { describeTimeUse, parseTimeUse } from "../timeuse";
-import { choice, confirmBox, h, prettyDate, showModal, tagInput, toast } from "../ui";
-import { lastRead, pickFolder, setTimeUseFolder, syncTimeUse, timeUseFolder } from "../timeusefolder";
+import { ChoiceElement, choice, confirmBox, h, prettyDate, showModal, tagInput, toast } from "../ui";
+import { importPickedFiles, lastRead, pickFolder, setTimeUseFolder, syncTimeUse, timeUseFolder } from "../timeusefolder";
 
 const MORNING_KEYS: (keyof DayEntry)[] = ["morningMood", "sleepQuality", "rested", "wakeEase", "wakeHow"];
 const EVENING_KEYS: (keyof DayEntry)[] = ["mood", "energy", "stress", "present", "rushed", "workload", "partner", "partnerTime", "friends", "friendsTime", "family", "familyTime", "highPoint", "lowPoint", "journal"];
 
-function knownTags(app: App, field: "activities" | "tags"): string[] {
-  const counts = new Map<string, number>();
-  for (const e of app.log.entries) for (const t of e[field]) counts.set(t, (counts.get(t) ?? 0) + 1);
-  return [...counts.entries()].sort((a, b) => b[1] - a[1]).map(([t]) => t);
+/**
+ * Tags used before: all of them (for the list offered while typing), and the frequent ones
+ * used on more than one day in the last 30 days (for the quick chips under the field).
+ */
+function knownTags(app: App, field: "activities" | "tags"): { known: string[]; frequent: string[] } {
+  const counts = new Map<string, number>(), recent = new Map<string, number>();
+  const since = addDays(todayISO(), -30);
+  for (const e of app.log.entries) for (const t of e[field]) {
+    counts.set(t, (counts.get(t) ?? 0) + 1);
+    if (e.date >= since) recent.set(t, (recent.get(t) ?? 0) + 1);
+  }
+  const byCount = (m: Map<string, number>) => [...m.entries()].sort((a, b) => b[1] - a[1]).map(([t]) => t);
+  return { known: byCount(counts), frequent: byCount(recent).filter((t) => recent.get(t)! >= 2) };
 }
 
 const hasAny = (e: DayEntry, keys: (keyof DayEntry)[]) => keys.some((k) => e[k] !== undefined && e[k] !== "");
 
-export function lateNote(date: string, writtenAt: string | undefined, part: string): string | undefined {
-  const d = daysLate(date, writtenAt);
+/** A note when a part was written late. Pass `d` to use a ready count (the evening's own rule). */
+export function lateNote(date: string, writtenAt: string | undefined, part: string, d = daysLate(date, writtenAt)): string | undefined {
   if (d === undefined || d < 1) return undefined;
   if (d === 1) return `${part} written the next day`;
   return `${part} written ${d} days later`;
 }
 
+/**
+ * The day the Today page opens on. Between midnight and 6 in the morning, if today's morning
+ * part isn't written and yesterday's evening isn't either, it is still yesterday.
+ */
+function openingDay(app: App): string {
+  const today = todayISO();
+  if (new Date().getHours() >= 6) return today;
+  const y = addDays(today, -1);
+  const t = app.log.entries.find((e) => e.date === today), ye = app.log.entries.find((e) => e.date === y);
+  return !t?.morningAt && !ye?.eveningAt ? y : today;
+}
+
 export function todayView(page: HTMLElement, app: App, dateArg?: string) {
-  const date = dateArg ?? todayISO();
+  const date = dateArg ?? openingDay(app);
   const existing = app.log.entries.find((e) => e.date === date);
   const draft: DayEntry = existing ? structuredClone(existing) : { date, activities: [], tags: [], updatedAt: "" };
   const original = existing ? JSON.stringify(existing) : undefined; // to merge with the other device on save
@@ -42,7 +63,7 @@ export function todayView(page: HTMLElement, app: App, dateArg?: string) {
   const touch = () => { dirty = true; setStatus(); };
   setStatus();
 
-  const rate = (key: keyof DayEntry, name: string, options: { value: number; label: string; text?: string }[]) =>
+  const rate = (key: keyof DayEntry, name: string, options: { value: number; label: string; text?: string }[]): ChoiceElement =>
     choice({ name, options, value: draft[key] as number | undefined, onChange: (v) => { (draft as any)[key] = v; touch(); } });
 
   const field = (label: string, hint: string | null, control: Node) =>
@@ -59,7 +80,20 @@ export function todayView(page: HTMLElement, app: App, dateArg?: string) {
   // Evening: time together, and what the time use line says about it.
   const ppl = currentPeople();
   const pw = partnerWord();
-  const timeOptions = TIME_TOGETHER.map((t, i) => ({ value: i, label: t.label }));
+  const timeOptions = TIME_TOGETHER_ORDER.map((i) => ({ value: i, label: TIME_TOGETHER[i].label, text: TIME_TOGETHER[i].online ? "Only through messages, calls or video calls, not in person." : undefined }));
+  // Time first, then how it felt. With no time together at all, there is nothing to rate.
+  const personPair = (timeKey: "partnerTime" | "friendsTime" | "familyTime", feelKey: "partner" | "friends" | "family", timeLabel: string, feelLabel: string, feelName: string, feelOptions: { value: number; label: string; text?: string }[], who: "gf" | "friends" | "family") => {
+    let starting = true; // clearing an old answer when the page opens is not an unsaved change
+    const feel = choice({ name: feelName, options: feelOptions, value: draft[feelKey], onChange: (v) => { draft[feelKey] = v; if (!starting) touch(); } });
+    const lock = () => feel.setLocked(draft[timeKey] === 0);
+    const time = choice({ name: timeLabel, options: timeOptions, value: draft[timeKey], onChange: (v) => { draft[timeKey] = v; touch(); lock(); } });
+    lock();
+    starting = false;
+    return [
+      field(timeLabel, null, h("div", {}, time, fromTimeUse(who))),
+      field(feelLabel, null, feel),
+    ];
+  };
   // Hints under each "Time with" question, redrawn when the time use changes.
   const hints = new Map<string, HTMLElement>();
   const drawHints = () => {
@@ -76,8 +110,8 @@ export function todayView(page: HTMLElement, app: App, dateArg?: string) {
     hints.set(who, el);
     return el;
   };
-  // Evening: the time use audit. The skill is run in Claude at the end of the day;
-  // Update time audit reads the Drive folder (asking for it the first time).
+  // Evening: time use. Typed or pasted by hand, or imported: on the computer from the linked
+  // folder (asked for the first time), on the phone by picking the day's file.
   let folder = timeUseFolder(app.handle);
   let pendingTimeUse: { date: string; line: string; analysis?: string } | undefined;
   const tuBox = h("div", {});
@@ -87,9 +121,7 @@ export function todayView(page: HTMLElement, app: App, dateArg?: string) {
     const input = h("textarea", {
       rows: 2,
       class: "mono prompt",
-      placeholder: isPhoneApp
-        ? "Go to Claude and run time_audit, then paste its whole answer here. The computer app can also fill this in from the Drive folder."
-        : "Go to Claude and run time_audit. When you come back, press Update time audit below, or paste its answer here.",
+      placeholder: "Type or paste the day's time use line here, or press Import time audit to read it from your tracking file (.md or .txt).",
     });
     const preview = h("p", { class: "hint block" });
     input.addEventListener("input", () => {
@@ -107,14 +139,14 @@ export function todayView(page: HTMLElement, app: App, dateArg?: string) {
     });
     const check = h("button", { class: "primary", onclick: async (ev: Event) => {
       const b = ev.currentTarget as HTMLButtonElement;
-      b.disabled = true; b.textContent = "Updating…";
-      try { await resync(); } finally { if (b.isConnected) { b.disabled = false; b.textContent = "Update time audit"; } }
-    } }, "Update time audit");
+      b.disabled = true; b.textContent = "Importing…";
+      try { await resync(); } finally { if (b.isConnected) { b.disabled = false; b.textContent = "Import time audit"; } }
+    } }, "Import time audit");
     tuBox.replaceChildren(
       t ? h("p", { class: "derived" }, `${describeTimeUse(t)}.`) : "",
       draft.timeUseAnalysis ? h("details", { class: "analysis" }, h("summary", {}, "Time use analysis for this day"), h("div", { class: "analysis-text" }, draft.timeUseAnalysis)) : "",
       t ? h("details", { class: "analysis" }, h("summary", {}, "Paste a line by hand instead"), input, preview) : h("div", {}, input, preview),
-      isPhoneApp ? "" : h("div", { class: "row-end" }, check),
+      h("div", { class: "row-end" }, check),
     );
   };
 
@@ -124,7 +156,7 @@ export function todayView(page: HTMLElement, app: App, dateArg?: string) {
 
   // Habits: one toggle per habit. Saving the evening with none ticked records "none done".
   const habits = activeHabits(app.log);
-  const habitsCard = () => {
+  const habitsField = () => {
     const box = h("div", { class: "habits" });
     const paint = () => box.replaceChildren(...habits.map((hb) => {
       const on = draft.habits?.includes(hb.id) ?? false;
@@ -136,11 +168,10 @@ export function todayView(page: HTMLElement, app: App, dateArg?: string) {
       } }, h("span", { class: "habit-mark", "aria-hidden": "true" }, on ? "✓" : ""), hb.name);
     }));
     paint();
-    return h("section", { class: "card" },
-      h("div", { class: "card-head" }, h("h2", {}, "Habits"), h("button", { class: "link", onclick: () => app.go("settings") }, habits.length ? "Edit habits" : "Add habits")),
-      habits.length
-        ? h("div", {}, h("p", { class: "hint block" }, "Tick what you did today."), box)
-        : h("p", { class: "muted" }, "Track good and bad habits, like stretching in the morning or anything you want to do more or less of. Add them in Settings."));
+    return h("div", { class: "field" },
+      h("label", {}, "Habits", h("span", { class: "hint" }, habits.length ? "tick what you did today" : ""),
+        h("button", { class: "link inline", type: "button", onclick: () => app.go("settings") }, habits.length ? "Edit" : "Add habits in Settings")),
+      habits.length ? box : "");
   };
 
   const saveBtn = h("button", { class: "primary", onclick: async () => {
@@ -149,7 +180,7 @@ export function todayView(page: HTMLElement, app: App, dateArg?: string) {
     if (hasAny(draft, MORNING_KEYS) && !draft.morningAt) draft.morningAt = now;
     if ((hasAny(draft, EVENING_KEYS) || draft.activities.length || draft.tags.length) && !draft.eveningAt) draft.eveningAt = now;
     let newThought = false;
-    if (date === todayISO() && !draft.thoughtId && (draft.morningAt || draft.eveningAt)) {
+    if (date >= addDays(todayISO(), -1) && !draft.thoughtId && (draft.morningAt || draft.eveningAt)) {
       draft.thoughtId = pickThought(app.log).id;
       newThought = true;
     }
@@ -200,7 +231,13 @@ export function todayView(page: HTMLElement, app: App, dateArg?: string) {
 
   const lastCheck = [...app.log.checkins].sort((a, b) => b.date.localeCompare(a.date))[0];
   const due = !lastCheck || dateToNum(todayISO()) - dateToNum(lastCheck.date) >= 30;
-  const lates = [lateNote(date, existing?.morningAt, "Morning"), lateNote(date, existing?.eveningAt, "Evening")].filter(Boolean) as string[];
+  const lates = [lateNote(date, existing?.morningAt, "Morning"),
+    existing ? lateNote(date, existing.eveningAt, "Evening", eveningDaysLate(existing, app.log.entries)) : undefined].filter(Boolean) as string[];
+  // After midnight, until today's morning part is written, the day before is still going:
+  // offer its evening part if it isn't written yet.
+  const yesterday = addDays(todayISO(), -1);
+  const yEntry = app.log.entries.find((e) => e.date === yesterday);
+  const stillYesterday = date === todayISO() && !existing?.morningAt && !yEntry?.eveningAt && !dirty;
 
   page.append(
     h("div", { class: "day-head" },
@@ -209,6 +246,9 @@ export function todayView(page: HTMLElement, app: App, dateArg?: string) {
       h("button", { class: "icon", "aria-label": "Next day", disabled: date >= todayISO(), onclick: () => goTo(addDays(date, 1)) }, "›"),
       picker,
     ),
+    stillYesterday && (yEntry !== undefined || new Date().getHours() < 12) ? h("div", { class: "notice" },
+      `Still ${new Date(yesterday + "T12:00:00").toLocaleDateString(undefined, { weekday: "long" })} for you? Its evening part isn't written yet, and a day lasts until the next morning part.`,
+      h("button", { class: "link inline", onclick: () => app.go("today", yesterday) }, "Write that evening")) : "",
     lates.length ? h("div", { class: "late-note" }, lates.join(" · ") + ". Entries written days later are less reliable.") : "",
     due && app.log.entries.length >= 7 ? h("div", { class: "notice" },
       lastCheck ? "It has been a month since your last check-in." : "You haven't done a monthly check-in yet.",
@@ -233,43 +273,47 @@ export function todayView(page: HTMLElement, app: App, dateArg?: string) {
       field("Workload", null, rate("workload", "Workload", WORKLOAD)),
     ),
     h("section", { class: "card" },
-      h("h2", {}, "What happened"),
-      field("Hobbies and activities", "press Enter after each", tagInput({ value: draft.activities, known: knownTags(app, "activities"), placeholder: "climbing, guitar, reading", onChange: (v) => { draft.activities = v; touch(); } })),
-      field("High point", null, text("highPoint", "The best moment of the day")),
-      field("Low point", null, text("lowPoint", "The hardest moment of the day")),
-      field("Other tags", "anything that might matter", tagInput({ value: draft.tags, known: knownTags(app, "tags"), placeholder: "sick, travel, deadline, alcohol", onChange: (v) => { draft.tags = v; touch(); } })),
-    ),
-    h("section", { class: "card" },
       h("h2", {}, "Time use"),
-      h("p", { class: "hint block" }, "From the time_audit skill in Claude, run at the end of the day while you fill this in."),
+      h("p", { class: "hint block" }, "How the day's time was spent, from waking up to going to sleep: the share of the day in each area of life (for example Sleep, Work, Exercise, Hobbies, Chores), and how much of it was with your partner, friends or family. One line, like: 2026-12-12 | day 24h | Sleep 33%, Work 35%, Exercise 5%, Hobbies 12%, Chores 10% | with partner 10%, friends 5%, family 0% | unlogged 5%"),
       tuBox,
     ),
     !ppl.partner && !ppl.friends && !ppl.family ? "" : h("section", { class: "card" },
       h("h2", {}, "People"),
-      ...(ppl.partner ? [
-        field(`With my ${pw}, things felt…`, null, rate("partner", `Relationship with ${pw}`, PARTNER)),
-        field(`Time with my ${pw}`, null, h("div", {}, rate("partnerTime", `Time with ${pw}`, timeOptions), fromTimeUse("gf"))),
-      ] : []),
-      ...(ppl.friends ? [
-        field("With friends, things felt…", null, rate("friends", "Relationships with friends", FRIENDS)),
-        field("Time with friends", null, h("div", {}, rate("friendsTime", "Time with friends", timeOptions), fromTimeUse("friends"))),
-      ] : []),
-      ...(ppl.family ? [
-        field("With my family, things felt…", null, rate("family", "Relationships with family", FAMILY)),
-        field("Time with my family", null, h("div", {}, rate("familyTime", "Time with family", timeOptions), fromTimeUse("family"))),
-      ] : []),
+      ...(ppl.partner ? personPair("partnerTime", "partner", `Time with my ${pw}`, `With my ${pw}, things felt…`, `Relationship with ${pw}`, PARTNER, "gf") : []),
+      ...(ppl.friends ? personPair("friendsTime", "friends", "Time with friends", "With friends, things felt…", "Relationships with friends", FRIENDS, "friends") : []),
+      ...(ppl.family ? personPair("familyTime", "family", "Time with my family", "With my family, things felt…", "Relationships with family", FAMILY, "family") : []),
     ),
-    habitsCard(),
+    h("section", { class: "card" },
+      h("h2", {}, "What happened"),
+      field("Hobbies and activities", "press Enter after each", tagInput({ value: draft.activities, ...knownTags(app, "activities"), placeholder: "climbing, guitar, reading", onChange: (v) => { draft.activities = v; touch(); } })),
+      field("High point", null, text("highPoint", "The best moment of the day")),
+      field("Low point", null, text("lowPoint", "The hardest moment of the day")),
+      field("Other tags", "anything that might matter", tagInput({ value: draft.tags, ...knownTags(app, "tags"), placeholder: "sick, travel, deadline, alcohol", onChange: (v) => { draft.tags = v; touch(); } })),
+      habitsField(),
+    ),
     h("section", { class: "card" }, h("h2", {}, "Journal"), journal),
     h("div", { class: "save-bar" }, status, thoughtLink, h("div", { class: "spacer" }), delBtn, saveBtn),
   );
 
-  // The folder is read only when you press Update, never by itself.
+  // The folder or file is read only when you press Import, never by itself.
   let syncing = false;
   async function resync() {
     if (syncing || !page.isConnected) return;
     syncing = true;
     try {
+      if (isPhoneApp) {
+        let n: number | undefined;
+        try { n = await importPickedFiles(app.log); } catch (e) { toast(String(e instanceof Error ? e.message : e), "error"); return; }
+        if (n === undefined) return;
+        if (n) await app.persist();
+        toast(n ? `${n} items imported` : "Nothing new in that file");
+        if (!n || !page.isConnected) return;
+        if (!dirty) { app.go("today", date); return; }
+        const e = app.log.entries.find((x) => x.date === date);
+        if (e) { draft.timeUse = e.timeUse; draft.timeUseAnalysis = e.timeUseAnalysis; }
+        drawTimeUse();
+        return;
+      }
       if (!folder) {
         let dir: string | undefined;
         try { dir = await pickFolder(); } catch (e) { toast(String(e instanceof Error ? e.message : e), "error"); return; }

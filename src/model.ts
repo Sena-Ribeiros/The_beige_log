@@ -59,7 +59,10 @@ export const TIME_TOGETHER = [
   { label: "1 to 3 hours", hours: 2 },
   { label: "3 to 6 hours", hours: 4.5 },
   { label: "Most of the day", hours: 8 },
+  { label: "Only online", hours: 0, online: true }, // messages, calls or video calls, not in person
 ];
+/** The order the time choices are shown in: none, online, then in person from least to most. */
+export const TIME_TOGETHER_ORDER = [0, 5, 1, 2, 3, 4];
 
 /** A big change in life. Events split the timeline into life stages. */
 export interface LifeEvent {
@@ -139,11 +142,12 @@ export interface LogSettings {
 export interface Habit {
   id: string;
   name: string;
-  kind: "good" | "bad";
-  archived?: boolean; // no longer asked, but its history stays
+  kind: "good" | "bad" | "neutral"; // positive, negative or neutral connotation
+  archived?: boolean; // no longer asked, but shown in Settings so it can be asked again
+  deleted?: boolean; // removed from Settings and never asked; kept only so past days still show its name
 }
 
-export const activeHabits = (log: BeigeLog) => (log.settings?.habits ?? []).filter((x) => !x.archived);
+export const activeHabits = (log: BeigeLog) => (log.settings?.habits ?? []).filter((x) => !x.archived && !x.deleted);
 
 /** Who the log asks about. Someone without a partner, or who has no family nearby, can switch those parts off. */
 export interface PeopleSettings {
@@ -242,6 +246,24 @@ export function daysLate(date: string, writtenAt?: string): number | undefined {
 }
 
 /** Evening parts written two or more days later are less reliable (Shiffman et al. 2008). */
+/**
+ * How late the evening part was written. A day lasts until the next day's morning part is
+ * written: an evening written after midnight (after a night out, say) still counts as on time,
+ * unless the next morning had already been written by then.
+ */
+export function eveningDaysLate(e: DayEntry, entries: DayEntry[]): number | undefined {
+  const d = daysLate(e.date, e.eveningAt);
+  if (d !== 1 || !e.eveningAt) return d;
+  const next = entries.find((x) => x.date === addDaysISO(e.date, 1));
+  return next?.morningAt && next.morningAt < e.eveningAt ? 1 : 0;
+}
+
+function addDaysISO(date: string, n: number): string {
+  const d = new Date(date + "T12:00:00");
+  d.setDate(d.getDate() + n);
+  return todayISO(d);
+}
+
 export const isLate = (e: DayEntry) => (daysLate(e.date, e.eveningAt) ?? 0) >= 2;
 
 /**

@@ -416,3 +416,30 @@ label.check.block { display: flex; margin: 8px 0; }
   header.top .file button.cal-button { display: grid; place-items: center; width: 40px; height: 40px; color: var(--text); background: transparent; border-color: transparent; }
   header.top .file button.cal-button.on { background: var(--surface); border-color: var(--line); box-shadow: var(--shadow); }
 }
+
+/* Neutral habits, and the habit list in Settings as separate cards */
+.habit.on.neutral { background: #ece6dc; border-color: var(--sand); }
+.habit.on.neutral .habit-mark { background: var(--sand); border-color: var(--sand); color: #fff; }
+.habit-strip span.yes.neutral { background: var(--sand); outline: none; }
+.habit-tag.neutral { background: #ece6dc; }
+.habit-list { display: flex; flex-direction: column; gap: 8px; }
+.habit-item { background: var(--surface-2); border: 1px solid var(--line); border-left: 4px solid var(--sand); border-radius: 10px; padding: 10px 12px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.habit-item.good { border-left-color: var(--cool); }
+.habit-item.bad { border-left-color: var(--accent); }
+.habit-item-head { display: flex; align-items: baseline; gap: 8px; flex: 1; min-width: 160px; }
+.habit-item .habit-name { font-weight: 600; }
+.habit-item-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.habit-item.archived { opacity: 0.6; background: transparent; }
+.habit-item.archived .habit-name { text-decoration: line-through; text-decoration-color: var(--line-strong); }
+/* Ratings that don't apply (no time together) */
+.choice-wrap.locked { opacity: 0.4; }
+.choice-wrap.locked button { cursor: not-allowed; }
+/* Suggestions while typing a tag */
+.tag-input-wrap { position: relative; }
+.tag-auto { position: absolute; left: 0; right: 0; top: calc(100% + 4px); z-index: 10; background: var(--surface); border: 1px solid var(--line-strong); border-radius: 10px; box-shadow: var(--shadow); padding: 4px; display: flex; flex-direction: column; }
+.tag-auto[hidden] { display: none; }
+.tag-auto button { border: none; background: none; text-align: left; padding: 8px 10px; border-radius: 7px; font-size: 14px; }
+.tag-auto button.on, .tag-auto button:hover { background: var(--surface-2); }
+.people-form .partner-word { margin: 4px 0 10px 28px; }
+.people-form .partner-word[hidden] { display: none; }
+.field-label { font-weight: 600; font-size: 13.5px; margin: 0 0 6px; }
