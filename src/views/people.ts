@@ -2,33 +2,64 @@
 // Asked when a log is created, and changeable in Settings when life changes.
 
 import type { App } from "../main";
-import { DEFAULT_PEOPLE, PARTNER_WORDS, PeopleSettings, setPeople } from "../model";
-import { h, showModal } from "../ui";
+import { DEFAULT_PEOPLE, EventCategory, PARTNER_WORDS, PeopleSettings, newId, setPeople, todayISO } from "../model";
+import { confirmBox, h, showModal, toast } from "../ui";
 
-/** The form, saving each change to the log as it is made. */
-export function peopleForm(app: App, after?: () => void): HTMLElement {
+/** Describes a change in who the log asks about, as a life event title, or undefined if nothing big changed. */
+function changeTitle(before: PeopleSettings, after: PeopleSettings): { title: string; category: EventCategory } | undefined {
+  if (before.partner !== after.partner) {
+    if (!before.partner) return { title: `Started a relationship (${after.partner})`, category: "Relationships" };
+    if (!after.partner) return { title: `Relationship ended (${before.partner})`, category: "Relationships" };
+    return { title: `Relationship changed: from ${before.partner} to ${after.partner}`, category: "Relationships" };
+  }
+  if (before.friends !== after.friends) return after.friends ? { title: "Friends back in my daily life", category: "Relationships" } : { title: "No friends to log time with", category: "Relationships" };
+  if (before.family !== after.family) return after.family ? { title: "Family back in my daily life", category: "Family" } : { title: "No family to log time with", category: "Family" };
+  return undefined;
+}
+
+/**
+ * The form, saving each change to the log as it is made. With `offerEvents`, a change
+ * (a break-up, a new partner, girlfriend to wife, losing touch with friends or family)
+ * offers to add itself to Life events, since these are usually big changes in life.
+ */
+export function peopleForm(app: App, after?: () => void, offerEvents = false): HTMLElement {
   const cur: PeopleSettings = { ...(app.log.settings?.people ?? DEFAULT_PEOPLE) };
-  const save = async () => {
+  const save = async (before: PeopleSettings) => {
     app.log.settings = { ...(app.log.settings ?? {}), people: { ...cur } };
     setPeople(cur);
+    const change = offerEvents ? changeTitle(before, cur) : undefined;
+    if (change && await confirmBox(`This sounds like a big change in life. Add “${change.title}” to Life events, dated today? You can edit it there.`, "Add to Life events", "No")) {
+      app.log.events.push({ id: newId(), date: todayISO(), title: change.title, category: change.category });
+      toast("Added to Life events");
+    }
     await app.persist();
     after?.();
   };
-  const partner = h("select", { "aria-label": "Partner" },
-    h("option", { value: "" }, "No partner right now"),
-    ...PARTNER_WORDS.map((w) => h("option", { value: w, selected: cur.partner === w }, `Yes, my ${w}`)));
-  if (!cur.partner) partner.value = "";
-  partner.addEventListener("change", () => { cur.partner = partner.value || null; void save(); });
+  const partnerWord = h("select", { "aria-label": "Word for your partner" },
+    ...PARTNER_WORDS.map((w) => h("option", { value: w, selected: cur.partner === w }, `My ${w}`)));
+  const wordRow = h("div", { class: "partner-word" }, partnerWord);
+  const partnerBox = h("input", { type: "checkbox", id: "people-partner" });
+  partnerBox.checked = !!cur.partner;
+  wordRow.hidden = !cur.partner;
+  partnerBox.addEventListener("change", () => {
+    const before = { ...cur };
+    cur.partner = partnerBox.checked ? partnerWord.value || PARTNER_WORDS[0] : null;
+    wordRow.hidden = !partnerBox.checked;
+    void save(before);
+  });
+  partnerWord.addEventListener("change", () => { const before = { ...cur }; cur.partner = partnerWord.value; void save(before); });
   const box = (key: "friends" | "family", text: string) => {
     const i = h("input", { type: "checkbox", id: "people-" + key });
     i.checked = cur[key];
-    i.addEventListener("change", () => { cur[key] = i.checked; void save(); });
+    i.addEventListener("change", () => { const before = { ...cur }; cur[key] = i.checked; void save(before); });
     return h("label", { class: "check block", for: "people-" + key }, i, " " + text);
   };
   return h("div", { class: "people-form" },
-    h("div", { class: "field" }, h("label", {}, "Do you have a partner you want to log time with?"), partner),
-    box("friends", "Ask about friends"),
-    box("family", "Ask about family"),
+    h("p", { class: "field-label" }, "Ask about time with and feelings about:"),
+    h("label", { class: "check block", for: "people-partner" }, partnerBox, " Partner"),
+    wordRow,
+    box("friends", "Friends"),
+    box("family", "Family"),
     h("p", { class: "fine" }, "Turning something off only hides its questions from now on. Days you already logged keep their answers and stay in the analyses."),
   );
 }

@@ -416,3 +416,61 @@ label.check.block { display: flex; margin: 8px 0; }
   header.top .file button.cal-button { display: grid; place-items: center; width: 40px; height: 40px; color: var(--text); background: transparent; border-color: transparent; }
   header.top .file button.cal-button.on { background: var(--surface); border-color: var(--line); box-shadow: var(--shadow); }
 }
+
+/* Neutral habits, and the habit list in Settings as separate cards */
+.habit.on.neutral { background: #ece6dc; border-color: var(--sand); }
+.habit.on.neutral .habit-mark { background: var(--sand); border-color: var(--sand); color: #fff; }
+.habit-strip span.yes.neutral { background: var(--sand); outline: none; }
+.habit-tag.neutral { background: #ece6dc; }
+.habit-list { display: flex; flex-direction: column; gap: 8px; }
+.habit-item { background: var(--surface-2); border: 1px solid var(--line); border-left: 4px solid var(--sand); border-radius: 10px; padding: 10px 12px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.habit-item.good { border-left-color: var(--cool); }
+.habit-item.bad { border-left-color: var(--accent); }
+.habit-item-head { display: flex; align-items: baseline; gap: 8px; flex: 1; min-width: 160px; }
+.habit-item .habit-name { font-weight: 600; }
+.habit-item-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.habit-item.archived { opacity: 0.6; background: transparent; }
+.habit-item.archived .habit-name { text-decoration: line-through; text-decoration-color: var(--line-strong); }
+/* Ratings that don't apply (no time together) */
+.choice-wrap.locked { opacity: 0.4; }
+.choice-wrap.locked button { cursor: not-allowed; }
+/* Suggestions while typing a tag */
+.tag-input-wrap { position: relative; }
+.tag-auto { position: absolute; left: 0; right: 0; top: calc(100% + 4px); z-index: 10; background: var(--surface); border: 1px solid var(--line-strong); border-radius: 10px; box-shadow: var(--shadow); padding: 4px; display: flex; flex-direction: column; }
+.tag-auto[hidden] { display: none; }
+.tag-auto button { border: none; background: none; text-align: left; padding: 8px 10px; border-radius: 7px; font-size: 14px; }
+.tag-auto button.on, .tag-auto button:hover { background: var(--surface-2); }
+.people-form .partner-word { margin: 4px 0 10px 28px; }
+.people-form .partner-word[hidden] { display: none; }
+.field-label { font-weight: 600; font-size: 13.5px; margin: 0 0 6px; }
+
+/* Hours per area of life on the Today page */
+.hours-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px 12px; }
+.hours-cell { display: flex; align-items: center; justify-content: space-between; gap: 8px; background: var(--surface-2); border-radius: 9px; padding: 6px 6px 6px 12px; font-size: 14px; }
+.hours-cell select { min-width: 76px; padding: 6px 8px; }
+.hours-total { margin-top: 6px; }
+
+/* Time use chart: one thin bar per area, values in text ink. */
+.hours-chart { display: grid; gap: 6px; }
+.hours-chart[hidden] { display: none; }
+.hc-row { display: grid; grid-template-columns: 110px 1fr 52px; align-items: center; gap: 10px; font-size: 14px; padding: 2px 0; border-radius: 6px; }
+.hc-row:hover { background: var(--surface-2); }
+.hc-name { color: var(--text); }
+.hc-value { color: var(--muted); text-align: right; font-variant-numeric: tabular-nums; }
+.hc-track { height: 12px; display: block; }
+.hc-bar { display: block; height: 100%; background: var(--accent); border-radius: 0 4px 4px 0; min-width: 3px; }
+.hc-row.rest .hc-name, .hc-row.rest .hc-value { color: var(--muted); font-style: italic; }
+.hc-row.rest .hc-bar { background: var(--line-strong); }
+.hc-title { font-weight: 600; font-size: 14px; margin: 14px 0 2px; }
+.screen-chart .hc-bar { background: var(--cool); }
+.hc-sub { margin: 0 0 4px; }
+.stack-bar { display: flex; gap: 2px; height: 16px; margin: 6px 0 8px; }
+.stack-seg { display: block; min-width: 3px; }
+.stack-seg:first-child { border-radius: 4px 0 0 4px; }
+.stack-seg:last-child { border-radius: 0 4px 4px 0; }
+.stack-seg:only-child { border-radius: 4px; }
+.stack-seg:hover { filter: brightness(0.92); }
+.stack-legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 14px; color: var(--text); }
+.stack-key { display: inline-flex; align-items: center; gap: 6px; }
+.stack-key.rest { color: var(--muted); font-style: italic; }
+.stack-dot { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }

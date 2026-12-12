@@ -41,13 +41,20 @@ export function toast(message: string, kind: "ok" | "error" = "ok") {
   toastTimer = window.setTimeout(() => el!.classList.remove("show"), kind === "error" ? 6000 : 2200);
 }
 
-/** A field for reusable tags, with suggestions from tags used before. */
-export function tagInput(opts: { value: string[]; known: string[]; placeholder: string; onChange: (v: string[]) => void }): HTMLElement {
+/**
+ * A field for reusable tags. While typing, a list offers every tag used before that matches,
+ * so the same thing is always written the same way. Below the field, quick chips offer only
+ * the tags used more than once in the last month (`frequent`).
+ */
+export function tagInput(opts: { value: string[]; known: string[]; frequent: string[]; placeholder: string; onChange: (v: string[]) => void }): HTMLElement {
   const tags = [...opts.value];
   const wrap = h("div", { class: "tags" });
   const list = h("div", { class: "tag-list" });
-  const input = h("input", { type: "text", placeholder: opts.placeholder });
+  const input = h("input", { type: "text", placeholder: opts.placeholder, autocomplete: "off", role: "combobox", "aria-autocomplete": "list" });
+  const auto = h("div", { class: "tag-auto", role: "listbox", hidden: true });
   const sugg = h("div", { class: "tag-suggest" });
+  let matches: string[] = [];
+  let active = -1;
   const add = (t: string) => {
     const v = t.trim().toLowerCase();
     if (v && !tags.includes(v)) {
@@ -56,21 +63,37 @@ export function tagInput(opts: { value: string[]; known: string[]; placeholder: 
     }
     input.value = "";
     render();
+    showMatches();
+  };
+  const showMatches = () => {
+    const q = input.value.trim().toLowerCase();
+    matches = q ? opts.known.filter((k) => !tags.includes(k) && k.includes(q)).sort((a, b) => Number(!a.startsWith(q)) - Number(!b.startsWith(q))).slice(0, 6) : [];
+    if (active >= matches.length) active = -1;
+    auto.hidden = matches.length === 0;
+    auto.replaceChildren(...matches.map((m, i) => {
+      const b = h("button", { type: "button", role: "option", class: i === active ? "on" : "", "aria-selected": String(i === active) }, m);
+      b.addEventListener("mousedown", (e) => { e.preventDefault(); add(m); }); // before the field loses focus
+      return b;
+    }));
   };
   const render = () => {
     list.replaceChildren(...tags.map((t) => h("span", { class: "tag" }, t, h("button", {
       type: "button", "aria-label": `Remove ${t}`, onclick: () => { tags.splice(tags.indexOf(t), 1); opts.onChange([...tags]); render(); },
     }, "×"))));
-    const unused = opts.known.filter((k) => !tags.includes(k)).slice(0, 12);
+    const unused = opts.frequent.filter((k) => !tags.includes(k)).slice(0, 12);
     sugg.replaceChildren(...unused.map((k) => h("button", { type: "button", class: "chip", onclick: () => add(k) }, "+ " + k)));
   };
+  input.addEventListener("input", () => { active = -1; showMatches(); });
   input.addEventListener("keydown", (e) => {
-    if (e.key === "Enter" || e.key === ",") { e.preventDefault(); add(input.value); }
+    if (e.key === "ArrowDown" && matches.length) { e.preventDefault(); active = (active + 1) % matches.length; showMatches(); return; }
+    if (e.key === "ArrowUp" && matches.length) { e.preventDefault(); active = active <= 0 ? matches.length - 1 : active - 1; showMatches(); return; }
+    if (e.key === "Escape") { auto.hidden = true; return; }
+    if (e.key === "Enter" || e.key === ",") { e.preventDefault(); add(active >= 0 ? matches[active] : input.value); active = -1; }
     if (e.key === "Backspace" && !input.value && tags.length) { tags.pop(); opts.onChange([...tags]); render(); }
   });
-  input.addEventListener("blur", () => input.value && add(input.value));
+  input.addEventListener("blur", () => { auto.hidden = true; if (input.value) add(input.value); });
   render();
-  wrap.append(list, input, sugg);
+  wrap.append(list, h("div", { class: "tag-input-wrap" }, input, auto), sugg);
   return wrap;
 }
 
@@ -83,7 +106,7 @@ export function choice(opts: {
   options: { value: number; label: string; text?: string }[];
   value?: number;
   onChange: (v: number | undefined) => void;
-}): HTMLElement {
+}): ChoiceElement {
   let current = opts.value;
   const row = h("div", { class: "choice", role: "radiogroup", "aria-label": opts.name });
   const desc = h("p", { class: "choice-text" });
@@ -119,8 +142,17 @@ export function choice(opts: {
   };
   row.append(...buttons);
   paint();
-  return h("div", { class: "choice-wrap" }, row, opts.options.some((o) => o.text) ? desc : null);
+  const wrap = h("div", { class: "choice-wrap" }, row, opts.options.some((o) => o.text) ? desc : null) as unknown as ChoiceElement;
+  /** Greys the rating out and empties it, for when it doesn't apply (no time spent together). */
+  wrap.setLocked = (locked: boolean) => {
+    wrap.classList.toggle("locked", locked);
+    buttons.forEach((b) => { b.disabled = locked; });
+    if (locked && current !== undefined) { current = undefined; paint(); opts.onChange(undefined); }
+  };
+  return wrap;
 }
+
+export type ChoiceElement = HTMLElement & { setLocked: (locked: boolean) => void };
 
 /** A pop-up window over the page. Closes with the button, Escape, or a click outside. */
 export function showModal(label: string, cls: string, content: (Node | string)[], button = "Close") {

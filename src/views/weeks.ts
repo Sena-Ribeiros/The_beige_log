@@ -5,9 +5,8 @@
 
 import type { App } from "../main";
 import { ENERGY, MOOD_DAY, MOOD_MORNING, PRESENT, RUSHED, SLEEP_QUALITY, STRESS, WORKLOAD, Anchor, anchorLabel } from "../anchors";
-import { DayEntry, TimeUseReview, exerciseMinutes, familyHours, friendsHours, laptopHours, partnerHours, partnerWord, phoneHours, phoneUnlocks, videoSocialHours, sleepHoursOf, todayISO } from "../model";
+import { DayEntry, TIME_AREAS, TimeUseReview, areaHours, exerciseMinutes, familyHours, friendsHours, laptopHours, partnerHours, partnerWord, phoneHours, phoneUnlocks, videoSocialHours, sleepHoursOf, todayISO } from "../model";
 import { addDays, mean } from "../stats";
-import { parseTimeUse } from "../timeuse";
 import { h, prettyDate } from "../ui";
 
 export type PeriodKind = "start" | "work" | "full";
@@ -106,10 +105,10 @@ function timeSummary(app: App, start: string, end: string): HTMLElement | "" {
   if (lp) rows.push(["Laptop", `${fmtH(lp.value)} a day`]);
   if (vs) rows.push(["Video and social", `${fmtH(vs.value)} a day`]);
   const totals = new Map<string, number>();
-  for (const e of es) {
-    const t = parseTimeUse(e.timeUse);
-    if (!t) continue;
-    for (const [k, v] of Object.entries(t.categories)) if (k.toLowerCase() !== "sleep") totals.set(k, (totals.get(k) ?? 0) + v);
+  for (const e of es) for (const a of TIME_AREAS) {
+    if (a === "Sleep") continue;
+    const v = areaHours(e, a);
+    if (v) totals.set(a, (totals.get(a) ?? 0) + v);
   }
   if (!rows.length && !totals.size) return "";
   return h("div", { class: "week-time" },

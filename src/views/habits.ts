@@ -4,35 +4,49 @@ import type { App } from "../main";
 import { DayEntry, Habit, RatedEntry, newId, todayISO } from "../model";
 import { MIN_TAG_DAYS } from "../insights";
 import { addDays, mean, stratifiedDiff } from "../stats";
-import { h, toast } from "../ui";
+import { confirmBox, h, toast } from "../ui";
+
+const KINDS: { value: Habit["kind"]; label: string }[] = [
+  { value: "good", label: "Positive connotation" },
+  { value: "neutral", label: "Neutral connotation" },
+  { value: "bad", label: "Negative connotation" },
+];
+const kindSelect = (label: string, value?: Habit["kind"]) =>
+  h("select", { "aria-label": label }, ...KINDS.map((k) => h("option", { value: k.value, selected: k.value === value }, k.label)));
 
 export function habitsEditor(app: App): HTMLElement {
   const box = h("div", { class: "habit-list" });
-  const save = async () => { await app.persist(); toast("Saved"); draw(); };
+  const save = async (msg = "Saved") => { await app.persist(); toast(msg); draw(); };
   const list = () => (app.log.settings ??= {}).habits ??= [];
   const draw = () => {
-    const hs = list();
+    const hs = list().filter((x) => !x.deleted);
     box.replaceChildren(
       ...hs.map((hb) => {
-        const kind = h("select", { "aria-label": `Kind of habit for ${hb.name}` },
-          h("option", { value: "good", selected: hb.kind === "good" }, "Good: do more"),
-          h("option", { value: "bad", selected: hb.kind === "bad" }, "Bad: do less"));
+        const kind = kindSelect(`Connotation of ${hb.name}`, hb.kind);
         kind.addEventListener("change", () => { hb.kind = kind.value as Habit["kind"]; void save(); });
-        return h("div", { class: "habit-row" + (hb.archived ? " archived" : "") },
-          h("span", { class: "habit-name" }, hb.name, hb.archived ? h("span", { class: "muted small" }, " (not asked any more)") : ""),
-          kind,
-          h("button", { class: "quiet", onclick: () => { hb.archived = !hb.archived; void save(); } }, hb.archived ? "Ask again" : "Stop asking"),
+        return h("div", { class: `habit-item ${hb.kind}` + (hb.archived ? " archived" : "") },
+          h("div", { class: "habit-item-head" },
+            h("span", { class: "habit-name" }, hb.name),
+            hb.archived ? h("span", { class: "muted small" }, "not asked") : ""),
+          h("div", { class: "habit-item-actions" },
+            kind,
+            h("button", { class: "small", onclick: () => { hb.archived = !hb.archived; void save(hb.archived ? "No longer asked" : "Asked again"); } }, hb.archived ? "Restart asking" : "Stop asking"),
+            h("button", { class: "small danger", onclick: async () => {
+              if (!(await confirmBox(`Delete "${hb.name}"? It won't be asked any more and leaves this list. Days you already logged keep it.`, "Delete"))) return;
+              hb.deleted = true; hb.archived = true;
+              await save("Habit deleted");
+            } }, "Delete")),
         );
       }),
       hs.length ? "" : h("p", { class: "muted small" }, "No habits yet."),
     );
   };
   const name = h("input", { type: "text", placeholder: "e.g. Stretching in the morning", "aria-label": "New habit" });
-  const kind = h("select", { "aria-label": "Kind of new habit" }, h("option", { value: "good" }, "Good: do more"), h("option", { value: "bad" }, "Bad: do less"));
+  const kind = kindSelect("Connotation of the new habit", "good");
   const add = async () => {
     const n = name.value.trim();
     if (!n) return;
-    if (list().some((x) => x.name.toLowerCase() === n.toLowerCase() && !x.archived)) return toast("You already track that habit.", "error");
+    if (list().some((x) => x.name.toLowerCase() === n.toLowerCase() && !x.deleted)) return toast("You already track that habit.", "error");
     list().push({ id: newId(), name: n, kind: kind.value as Habit["kind"] });
     name.value = "";
     await save();
@@ -41,7 +55,7 @@ export function habitsEditor(app: App): HTMLElement {
   draw();
   return h("div", {}, box,
     h("div", { class: "habit-add" }, name, kind, h("button", { class: "primary", onclick: add }, "Add")),
-    h("p", { class: "fine" }, "\"Stop asking\" hides a habit from the Today page but keeps its history. Habits are private: they only appear in an exported report if you tick the private details box."));
+    h("p", { class: "fine" }, "Whether a habit is good or bad often depends on how often you do it, so pick the connotation that fits it for you. \"Stop asking\" greys a habit out and hides it from the Today page; \"Restart asking\" brings it back. \"Delete\" removes it from this list, but days you already logged keep it. Habits are private: they only appear in an exported report if you tick the private details box."));
 }
 
 /** Days when the habit was asked, and whether it was done. */
@@ -66,8 +80,8 @@ export function habitsInsights(app: App, all: DayEntry[], entries: RatedEntry[])
     // Streak: good habits count days in a row done; bad habits count days since last done.
     const sorted = [...a].sort((x, y) => y.e.date.localeCompare(x.e.date));
     let streak = 0;
-    for (const x of sorted) { if (x.done === (hb.kind === "good")) streak++; else break; }
-    const streakText = hb.kind === "good" ? `${streak} day${streak === 1 ? "" : "s"} in a row` : `${streak} logged day${streak === 1 ? "" : "s"} without it`;
+    for (const x of sorted) { if (x.done === (hb.kind !== "bad")) streak++; else break; }
+    const streakText = hb.kind !== "bad" ? `${streak} day${streak === 1 ? "" : "s"} in a row` : `${streak} logged day${streak === 1 ? "" : "s"} without it`;
     // Mood with and without, same day and next day.
     const w = entries.filter((e) => e.habits?.includes(hb.id)), wo = entries.filter((e) => e.habits !== undefined && !e.habits.includes(hb.id));
     let effect = `Mood effect appears once there are ${MIN_TAG_DAYS} logged days with and ${MIN_TAG_DAYS} without.`;
@@ -79,7 +93,7 @@ export function habitsInsights(app: App, all: DayEntry[], entries: RatedEntry[])
         (nw.length >= MIN_TAG_DAYS && nwo.length >= MIN_TAG_DAYS ? `, next day ${mean(nw) - mean(nwo) >= 0 ? "+" : ""}${(mean(nw) - mean(nwo)).toFixed(1)}` : "") + ` (${w.length} days with, ${wo.length} without).`;
     }
     return h("div", { class: "habit-insight" },
-      h("div", { class: "habit-head" }, h("strong", {}, hb.name), h("span", { class: "muted small" }, `${hb.kind === "good" ? "good" : "bad"} habit${hb.archived ? ", not asked any more" : ""}`)),
+      h("div", { class: "habit-head" }, h("strong", {}, hb.name), h("span", { class: "muted small" }, `${hb.kind === "good" ? "positive" : hb.kind === "bad" ? "negative" : "neutral"} connotation${hb.deleted ? ", deleted" : hb.archived ? ", not asked any more" : ""}`)),
       h("p", { class: "small" }, `${done} of ${a.length} logged days (${Math.round((done / a.length) * 100)}%). ${streakText}. ${effect}`),
       strip);
   }).filter((x) => x !== "");

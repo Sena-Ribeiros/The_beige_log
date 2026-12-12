@@ -186,3 +186,37 @@ pub async fn android_test_notification(app: AppHandle) -> Result<bool, String> {
         .map_err(err)?;
     Ok(true)
 }
+
+#[derive(serde::Serialize)]
+pub struct TimeUseFile {
+    name: String,
+    modified: u64, // milliseconds since 1970
+    text: String,
+}
+
+/// Opens the system picker for one or more time use files (plain text, .md or .txt), for
+/// example the day's file in the Drive folder, and returns their text. Phones can't hand a
+/// Drive folder to an app, so the files themselves are picked.
+#[tauri::command]
+pub async fn android_pick_time_use_files(app: AppHandle) -> Result<Vec<TimeUseFile>, String> {
+    let fs = app.android_fs_async();
+    let uris = fs.picker().pick_files(None, &["text/*", "application/octet-stream"], false).await.map_err(err)?;
+    let mut out = Vec::new();
+    for uri in uris {
+        let name = fs.get_name(&uri).await.unwrap_or_else(|_| "file.md".into());
+        let lower = name.to_ascii_lowercase();
+        if !(lower.ends_with(".md") || lower.ends_with(".txt")) {
+            continue;
+        }
+        let Ok(text) = fs.read_to_string(&uri).await else { continue };
+        let modified = fs
+            .get_metadata(&uri)
+            .await
+            .ok()
+            .and_then(|m| m.last_modified().duration_since(std::time::UNIX_EPOCH).ok())
+            .map(|d| d.as_millis() as u64)
+            .unwrap_or(0);
+        out.push(TimeUseFile { name, modified, text });
+    }
+    Ok(out)
+}

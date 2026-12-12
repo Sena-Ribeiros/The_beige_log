@@ -5,8 +5,8 @@
 // fills in each day's time use, so nothing needs to be pasted by hand.
 // Without a folder, the app works exactly as before.
 
-import { BeigeLog } from "./model";
-import { LogHandle, isDesktop } from "./storage";
+import { BeigeLog, hoursFromLine } from "./model";
+import { LogHandle, isDesktop, isPhoneApp } from "./storage";
 import { parseTimeUse } from "./timeuse";
 
 interface TimeUseFile {
@@ -69,6 +69,29 @@ export async function syncTimeUse(log: BeigeLog, handle: LogHandle): Promise<num
     lastRead = { at: new Date(), files: 0, days: 0, reviews: 0, changed: 0, error: String(e) };
     return 0;
   }
+  return applyFiles(log, files);
+}
+
+/**
+ * Phone: the system picker opens and you pick one or more time use files (for example
+ * the day's file in the Drive folder). Returns how many items changed, or undefined if cancelled.
+ */
+export async function importPickedFiles(log: BeigeLog): Promise<{ changed: number; dates: string[] } | undefined> {
+  if (!isPhoneApp) return undefined;
+  const { invoke } = await import("@tauri-apps/api/core");
+  const files = await invoke<TimeUseFile[]>("android_pick_time_use_files");
+  if (!files.length) return undefined;
+  const changed = applyFiles(log, files);
+  // The days the picked files are about (their first lines), so the app can offer the day before.
+  const dates = files.map((f) => {
+    const first = cleanLines(f.text).find((l) => l.trim() !== "");
+    return first ? parseTimeUse(unquote(first))?.date : undefined;
+  }).filter((d): d is string => !!d).sort();
+  return { changed, dates };
+}
+
+/** Copies what the files hold into the log. */
+function applyFiles(log: BeigeLog, files: TimeUseFile[]): number {
   const { days, reviews } = parseFolder(files);
   let changed = 0;
   const now = new Date().toISOString();
@@ -84,6 +107,9 @@ export async function syncTimeUse(log: BeigeLog, handle: LogHandle): Promise<num
     const e = entryFor(d.date);
     let c = false;
     if (e.timeUse !== d.line) { e.timeUse = d.line; c = true; }
+    // The hour lists on the Today page follow the imported line.
+    const hours = hoursFromLine(d.line);
+    if (hours && JSON.stringify(e.hours) !== JSON.stringify(hours)) { e.hours = hours; c = true; }
     if (d.analysis && e.timeUseAnalysis !== d.analysis) { e.timeUseAnalysis = d.analysis; c = true; }
     if (c) { e.updatedAt = now; changed++; }
   }
@@ -110,6 +136,20 @@ function cleanLines(text: string) {
 }
 
 const unquote = (l: string) => l.trim().replace(/^`+|`+$/g, "").trim();
+
+const CORRECTED = /^[#*\s]*corrected days[*:\s]*$/i;
+
+/** The full time use lines listed under a "Corrected days" heading, until the next section. */
+function correctedLines(lines: string[]): { date: string; line: string }[] {
+  const out: { date: string; line: string }[] = [];
+  for (const raw of lines) {
+    if (/^[#*\s]*screen days[*:\s]*$/i.test(raw.trim())) break;
+    const line = unquote(raw.replace(/^\s*[-*]\s+/, ""));
+    const t = line ? parseTimeUse(line) : undefined;
+    if (t?.date) out.push({ date: t.date, line });
+  }
+  return out;
+}
 
 /** Reads a review file: line 1 "review | START | END | TITLE", then markdown, then an optional "Corrected days" list of full paste lines. */
 export function parseReview(f: TimeUseFile): Review | undefined {
@@ -162,7 +202,13 @@ export function parseFolder(files: TimeUseFile[]): { days: Map<string, FolderDay
     const t = parseTimeUse(line);
     if (!t?.date) continue;
     offer(t.date, line, f.name, f.modified);
-    const analysis = lines.slice(first + 1).join("\n").trim();
+    // A daily file can end with a "Corrected days" list (like a review): for example the day
+    // before, rechecked as a finished day. Those lines update their own days, so importing
+    // one day's file also corrects the day before.
+    const rest = lines.slice(first + 1);
+    const cut = rest.findIndex((l) => CORRECTED.test(l.trim()));
+    if (cut >= 0) for (const c of correctedLines(rest.slice(cut + 1))) if (c.date !== t.date) offer(c.date, c.line, f.name, f.modified);
+    const analysis = (cut < 0 ? rest : rest.slice(0, cut)).join("\n").trim();
     if (analysis && (analysisAt.get(t.date) ?? -1) < f.modified) {
       analysisAt.set(t.date, f.modified);
       out.get(t.date)!.analysis = analysis;

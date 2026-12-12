@@ -12,7 +12,6 @@ import { checkinView } from "./views/checkin";
 import { calendarView } from "./views/calendar";
 import { weeksView } from "./views/weeks";
 import { settingsView } from "./views/settings";
-import { setExerciseCategory } from "./timeuse";
 import { refreshReminders, startReminders } from "./reminders";
 
 export interface App {
@@ -63,7 +62,6 @@ function open(handle: LogHandle, log: BeigeLog) {
     },
     go: (tab, arg) => render(tab, arg),
   };
-  setExerciseCategory(log.settings?.exerciseCategory);
   setPeople(log.settings?.people);
   refreshReminders();
   render("today"); // the Today page reads the linked time use folder, if there is one
