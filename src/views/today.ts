@@ -121,9 +121,29 @@ export function todayView(page: HTMLElement, app: App, dateArg?: string) {
   // These are what the analyses use.
   const hoursBox = h("div", { class: "hours-grid" });
   const hoursTotal = h("p", { class: "hint block hours-total" });
+  const hoursChart = h("div", { class: "hours-chart", role: "img" });
+  // A bar per area, in the fixed order of the lists so days compare at a glance.
+  const drawChart = (cur: Partial<Record<TimeArea, number>>, total: number) => {
+    if (!total) { hoursChart.replaceChildren(); hoursChart.hidden = true; return; }
+    hoursChart.hidden = false;
+    const rest = Math.max(0, 24 - total);
+    const rows: [string, number, boolean][] = TIME_AREAS.map((a) => [a, cur[a] ?? 0, false]);
+    if (rest >= 0.5) rows.push(["Not filled in", rest, true]);
+    const max = Math.max(...rows.map((r) => r[1]), 1);
+    const fmt = (n: number) => `${Math.round(n * 10) / 10} h`;
+    hoursChart.setAttribute("aria-label", "Hours of the day: " + rows.map(([a, n]) => `${a} ${fmt(n)}`).join(", "));
+    hoursChart.replaceChildren(h("div", { class: "hc-title" }, "How the day was spent"), ...rows.map(([a, n, isRest]) => {
+      const tip = `${a}: ${fmt(n)}, ${Math.round((n / 24) * 100)}% of the day`;
+      return h("div", { class: "hc-row" + (isRest ? " rest" : ""), title: tip },
+        h("span", { class: "hc-name" }, a),
+        h("span", { class: "hc-track" }, n > 0 ? h("span", { class: "hc-bar", style: `width:${(n / max) * 100}%` }) : ""),
+        h("span", { class: "hc-value" }, n > 0 ? fmt(n) : "–"));
+    }));
+  };
   const drawHours = () => {
     const cur = draft.hours ?? {};
     const total = TIME_AREAS.reduce((sum, a) => sum + (cur[a] ?? 0), 0);
+    drawChart(cur, total);
     hoursTotal.textContent = Object.keys(cur).length ? `Total ${Math.round(total * 10) / 10} h${total > 24.5 ? ", more than a day: check the numbers" : ""}` : "";
     hoursBox.replaceChildren(...TIME_AREAS.map((a: TimeArea) => {
       const v = cur[a];
@@ -178,6 +198,7 @@ export function todayView(page: HTMLElement, app: App, dateArg?: string) {
       draft.timeUseAnalysis ? h("details", { class: "analysis" }, h("summary", {}, "Time use analysis for this day"), h("div", { class: "analysis-text" }, draft.timeUseAnalysis)) : "",
       t ? h("details", { class: "analysis" }, h("summary", {}, "Paste a line by hand instead"), input, preview) : h("div", {}, input, preview),
       h("div", { class: "row-end" }, check),
+      hoursChart,
     );
   };
 

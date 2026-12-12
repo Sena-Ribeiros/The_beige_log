@@ -449,3 +449,16 @@ label.check.block { display: flex; margin: 8px 0; }
 .hours-cell { display: flex; align-items: center; justify-content: space-between; gap: 8px; background: var(--surface-2); border-radius: 9px; padding: 6px 6px 6px 12px; font-size: 14px; }
 .hours-cell select { min-width: 76px; padding: 6px 8px; }
 .hours-total { margin-top: 6px; }
+
+/* Time use chart: one thin bar per area, values in text ink. */
+.hours-chart { display: grid; gap: 6px; }
+.hours-chart[hidden] { display: none; }
+.hc-row { display: grid; grid-template-columns: 110px 1fr 52px; align-items: center; gap: 10px; font-size: 14px; padding: 2px 0; border-radius: 6px; }
+.hc-row:hover { background: var(--surface-2); }
+.hc-name { color: var(--text); }
+.hc-value { color: var(--muted); text-align: right; font-variant-numeric: tabular-nums; }
+.hc-track { height: 12px; display: block; }
+.hc-bar { display: block; height: 100%; background: var(--accent); border-radius: 0 4px 4px 0; min-width: 3px; }
+.hc-row.rest .hc-name, .hc-row.rest .hc-value { color: var(--muted); font-style: italic; }
+.hc-row.rest .hc-bar { background: var(--line-strong); }
+.hc-title { font-weight: 600; font-size: 14px; margin: 14px 0 2px; }
