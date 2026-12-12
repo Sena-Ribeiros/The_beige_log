@@ -122,6 +122,9 @@ export function todayView(page: HTMLElement, app: App, dateArg?: string) {
   const hoursBox = h("div", { class: "hours-grid" });
   const hoursTotal = h("p", { class: "hint block hours-total" });
   const hoursChart = h("div", { class: "hours-chart", role: "img" });
+  // Validated categorical colours (colour-blind safe in this order), one per kind of screen use.
+  const SCREEN_COLOURS = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17"];
+  const SCREEN_KIND_ORDER = [/youtube/i, /instagram/i, /social/i, /messag/i, /browser|chrome|comet|web/i];
   // Screen time from the line: device totals on top, then each kind of use the line names
   // (YouTube, Instagram, ...), and whatever is left of the total as "Everything else".
   const screenChart = h("div", { class: "hours-chart screen-chart", role: "img" });
@@ -135,16 +138,26 @@ export function todayView(page: HTMLElement, app: App, dateArg?: string) {
       .filter(([k]) => !/^(phone|laptop)$/i.test(k)).map(([k, v]) => [k.charAt(0).toUpperCase() + k.slice(1), v, false]);
     const rest = total - kinds.reduce((a, [, v]) => a + v, 0);
     if (rest >= 0.05) kinds.push(["Everything else", rest, true]);
-    const max = Math.max(...kinds.map((r) => r[1]), 0.1);
     const sub = [...devices.map(([k, v]) => `${k.charAt(0).toUpperCase() + k.slice(1)} ${fmt(v)}`), sc.unlocks !== undefined ? `${sc.unlocks} unlocks` : ""].filter(Boolean).join(" · ");
-    screenChart.setAttribute("aria-label", `Screen time ${fmt(total)}: ` + kinds.map(([k, v]) => `${k} ${fmt(v)}`).join(", "));
+    // Colours follow the kind, never its place, so YouTube is the same colour every day.
+    const used = new Set<number>();
+    const colourOf = (k: string, isRest: boolean) => {
+      if (isRest) return "var(--line-strong)";
+      let i = SCREEN_KIND_ORDER.findIndex((re) => re.test(k));
+      if (i < 0 || used.has(i)) i = SCREEN_COLOURS.findIndex((_, j) => !used.has(j));
+      if (i < 0) return "var(--line-strong)";
+      used.add(i);
+      return SCREEN_COLOURS[i];
+    };
+    const parts = kinds.filter(([, v]) => v > 0).map(([k, v, isRest]) => ({ k, v, isRest, c: colourOf(k, isRest) }));
+    const tip = (k: string, v: number) => `${k}: ${fmt(v)}, ${Math.round((v / total) * 100)}% of screen time`;
+    screenChart.setAttribute("aria-label", `Screen time ${fmt(total)}: ` + parts.map((x) => `${x.k} ${fmt(x.v)}`).join(", "));
     screenChart.replaceChildren(
       h("div", { class: "hc-title" }, `Screen time ${fmt(total)}${sc.soFar ? `, so far until ${sc.soFar}` : ""}`),
       h("p", { class: "hint block hc-sub" }, sub),
-      ...kinds.map(([k, v, isRest]) => h("div", { class: "hc-row" + (isRest ? " rest" : ""), title: `${k}: ${fmt(v)}, ${Math.round((v / total) * 100)}% of screen time` },
-        h("span", { class: "hc-name" }, k),
-        h("span", { class: "hc-track" }, v > 0 ? h("span", { class: "hc-bar", style: `width:${(v / max) * 100}%` }) : ""),
-        h("span", { class: "hc-value" }, v > 0 ? fmt(v) : "–"))));
+      h("div", { class: "stack-bar" }, ...parts.map((x) => h("span", { class: "stack-seg", title: tip(x.k, x.v), style: `flex:${x.v} 1 0;background:${x.c}` }))),
+      h("div", { class: "stack-legend" }, ...parts.map((x) => h("span", { class: "stack-key" + (x.isRest ? " rest" : ""), title: tip(x.k, x.v) },
+        h("span", { class: "stack-dot", style: `background:${x.c}` }), `${x.k} `, h("span", { class: "hc-value" }, fmt(x.v))))));
   };
   // A bar per area, in the fixed order of the lists so days compare at a glance.
   const drawChart = (cur: Partial<Record<TimeArea, number>>, total: number) => {
