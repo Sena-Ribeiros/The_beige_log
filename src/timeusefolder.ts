@@ -5,7 +5,7 @@
 // fills in each day's time use, so nothing needs to be pasted by hand.
 // Without a folder, the app works exactly as before.
 
-import { BeigeLog } from "./model";
+import { BeigeLog, hoursFromLine } from "./model";
 import { LogHandle, isDesktop, isPhoneApp } from "./storage";
 import { parseTimeUse } from "./timeuse";
 
@@ -101,6 +101,9 @@ function applyFiles(log: BeigeLog, files: TimeUseFile[]): number {
     const e = entryFor(d.date);
     let c = false;
     if (e.timeUse !== d.line) { e.timeUse = d.line; c = true; }
+    // The hour lists on the Today page follow the imported line.
+    const hours = hoursFromLine(d.line);
+    if (hours && JSON.stringify(e.hours) !== JSON.stringify(hours)) { e.hours = hours; c = true; }
     if (d.analysis && e.timeUseAnalysis !== d.analysis) { e.timeUseAnalysis = d.analysis; c = true; }
     if (c) { e.updatedAt = now; changed++; }
   }

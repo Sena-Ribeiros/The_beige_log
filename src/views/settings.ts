@@ -2,7 +2,6 @@ import type { App } from "../main";
 import { peopleForm } from "./people";
 import { habitsEditor } from "./habits";
 import { isDesktop, isPhoneApp, isTauri } from "../storage";
-import { allCategories, setExerciseCategory } from "../timeuse";
 import { lastRead, pickFolder, setTimeUseFolder, syncTimeUse, timeUseFolder } from "../timeusefolder";
 import { h, toast } from "../ui";
 import { Part, reminderTimes, setReminderTimes, testNotification } from "../reminders";
@@ -25,19 +24,6 @@ export function settingsView(page: HTMLElement, app: App) {
     showStatus();
     toast(lastRead?.error ? "Could not read the folder" : n ? `${n} items updated from the folder` : "Everything is up to date", lastRead?.error ? "error" : "ok");
   };
-
-  // Which time use category counts as exercise.
-  const cats = allCategories(app.log.entries.map((e) => e.timeUse));
-  const current = app.log.settings?.exerciseCategory;
-  const exSel = h("select", {},
-    h("option", { value: "" }, "Find it by name (Exercise, Sport, Gym, Physical)"),
-    ...[...new Set([...(current ? [current] : []), ...cats])].map((c) => h("option", { value: c, selected: c === current }, c)));
-  exSel.addEventListener("change", async () => {
-    app.log.settings = { ...(app.log.settings ?? {}), exerciseCategory: exSel.value || undefined };
-    setExerciseCategory(exSel.value || undefined);
-    await app.persist();
-    toast("Saved");
-  });
 
   // Daily reminders, kept per device.
   const times = reminderTimes();
@@ -86,9 +72,9 @@ export function settingsView(page: HTMLElement, app: App) {
     ),
     h("section", { class: "card" },
       h("h2", {}, "Time use tracking"),
-      h("p", {}, "Optional. The Time use card on the Today page takes one line per day saying how the day's time was spent: the date, the length of the day, the share of the day in each area of life, and how much of it was with your partner, friends or family. For example:"),
-      h("p", { class: "mono example-line" }, "2026-12-12 | day 24h | Sleep 33%, Work 35%, Exercise 5%, Hobbies 12%, Chores 10% | with partner 10%, friends 5%, family 0% | unlogged 5%"),
-      h("p", { class: "muted" }, "Areas can have any names. Amounts can be percentages of the day, hours (6.5h) or minutes (45min). Type the line by hand, or keep it in a tracking file made by any tool you like: a plain text file (.md or .txt) per day, named YYYY-MM-DD.md, whose first line is that line and whose other lines are an optional note or analysis for the day."),
+      h("p", {}, "Optional. On the Today page you can choose the day's hours by hand, or bring them in from a time use line: the date, the length of the day, the time in each area of life, and how much of it was with your partner, friends or family. For example:"),
+      h("p", { class: "mono example-line" }, "2026-12-12 | day 24h | Sleep 8h, Work 9h, Exercise 1h, Hobbies 2h, Logistics 3h, Other 1h | with partner 3h, friends 1h, family 0h"),
+      h("p", { class: "muted" }, "The Today page keeps the hours in seven areas: Sleep, Exercise, Hobbies, Logistics, Work, Other projects and Other, and every analysis uses those. A line's own areas are sorted into them by name: names with sleep go to Sleep; exercise, physical, sport, gym, workout, run, climb or yoga to Exercise; hobby, art, music, reading or learning to Hobbies; logistics, chores, errands, home, cooking, cleaning or commute to Logistics; project to Other projects; work, job, PhD or study to Work; anything else to Other. Amounts can be percentages of the day, hours (6.5h) or minutes (45min). Type the line by hand, or keep it in a tracking file made by any tool you like: a plain text file (.md or .txt) per day, named YYYY-MM-DD.md, whose first line is that line and whose other lines are an optional note or analysis for the day."),
       isPhoneApp
         ? h("p", {}, "On the phone, press Import time audit on the Today page and pick the day's file (or several days' files) wherever you keep them, for example in Google Drive. The app copies what they hold into your log.")
         : h("p", {}, "On the computer, choose the folder that holds those files here (for example a folder inside your Google Drive folder), and press Import time audit on the Today page. The app reads the folder only when you press that button (or Read now here), and never changes it."),
@@ -108,10 +94,6 @@ export function settingsView(page: HTMLElement, app: App) {
         folder ? h("button", { class: "quiet danger", onclick: () => { setTimeUseFolder(app.handle, undefined); app.go("settings"); } }, "Stop using the folder") : "",
       ),
       !isTauri ? h("p", { class: "fine" }, "Importing files only works in the computer and phone apps.") : "",
-      h("div", { class: "field exercise-field" },
-        h("label", {}, "Which area counts as exercise"),
-        h("p", { class: "hint block" }, "Exercise minutes come from the time use line. By default the app finds the area by its name (Exercise, Sport, Gym or Physical). Pick one here only if yours is called something else."),
-        exSel),
     ),
   );
 }

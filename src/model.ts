@@ -1,7 +1,7 @@
 // The shape of a .beigelog file. The file is plain JSON so it stays readable
 // in any text editor and can be opened from anywhere, like an Obsidian vault.
 
-import { categoryHours, exerciseCategoryFor, parseTimeUse, screenHours, socialHours } from "./timeuse";
+import { parseTimeUse, screenHours, socialHours } from "./timeuse";
 
 export const FILE_FORMAT = "the-beige-log";
 export const FILE_VERSION = 2;
@@ -44,12 +44,50 @@ export interface DayEntry {
 
   // From the time use audit skill, run at the end of the day
   timeUse?: string; // the one-line summary
+  hours?: Partial<Record<TimeArea, number>>; // hours per area of life, chosen by hand or filled from the time use line
   timeUseAnalysis?: string; // the skill's analysis of the day, kept here so it survives if the Drive file is deleted
 
   // When each part was first written, and the last edit
   morningAt?: string;
   eveningAt?: string;
   updatedAt: string;
+}
+
+/**
+ * The areas of life the day's hours are sorted into. These hours are what every analysis
+ * uses. They are chosen by hand on the Today page, or filled in from an imported time use
+ * line, whose own areas are sorted into these by their names (see areaOf).
+ */
+export const TIME_AREAS = ["Sleep", "Exercise", "Hobbies", "Logistics", "Work", "Other projects", "Other"] as const;
+export type TimeArea = (typeof TIME_AREAS)[number];
+
+/** Which of the areas above a time use line's area belongs to, by its name. */
+export function areaOf(name: string): TimeArea {
+  const n = name.toLowerCase();
+  if (/sleep|nap/.test(n)) return "Sleep";
+  if (/exercise|physical|sport|gym|workout|training|fitness|run|swim|climb|yoga/.test(n)) return "Exercise";
+  if (/hobb|leisure|fun|art|music|read|learning/.test(n)) return "Hobbies";
+  if (/logistic|chore|errand|house|home|cook|clean|commute|admin|shopping/.test(n)) return "Logistics";
+  if (/project/.test(n)) return "Other projects";
+  if (/work|job|phd|study|studies|school|class|office|career/.test(n)) return "Work";
+  return "Other";
+}
+
+/** A time use line's areas summed into the app's areas, in hours (one decimal). */
+export function hoursFromLine(line: string | undefined): Partial<Record<TimeArea, number>> | undefined {
+  const t = parseTimeUse(line);
+  if (!t || !Object.keys(t.categories).length) return undefined;
+  const out: Partial<Record<TimeArea, number>> = {};
+  for (const [k, v] of Object.entries(t.categories)) out[areaOf(k)] = (out[areaOf(k)] ?? 0) + v;
+  for (const a of TIME_AREAS) out[a] = Math.round((out[a] ?? 0) * 10) / 10;
+  return out;
+}
+
+/** Hours in one area on a day: the chosen hours, or for older days those of the time use line. */
+export function areaHours(e: DayEntry, area: TimeArea): number | undefined {
+  const own = e.hours;
+  if (own && Object.keys(own).length) return own[area] ?? 0;
+  return hoursFromLine(e.timeUse)?.[area];
 }
 
 /** Choices for time spent together, with the hours each one stands for. */
@@ -290,17 +328,13 @@ export const familyHours = (e: DayEntry) => hoursWith(e, "family", e.familyTime)
  * event, so the Sleep share of this day's time use line is last night's sleep.
  */
 export function sleepHoursOf(e: DayEntry): number | undefined {
-  const t = parseTimeUse(e.timeUse);
-  const fromAudit = t ? categoryHours(t, "Sleep") : undefined;
-  return fromAudit === undefined ? undefined : Math.round(fromAudit * 100) / 100;
+  return areaHours(e, "Sleep");
 }
 
-/** Minutes of exercise, read from the time use line (the category chosen as exercise). */
+/** Minutes of exercise, from the Exercise hours. */
 export function exerciseMinutes(e: DayEntry): number | undefined {
-  const t = parseTimeUse(e.timeUse);
-  if (!t) return undefined;
-  const cat = exerciseCategoryFor(t);
-  return Math.round((cat ? categoryHours(t, cat) ?? 0 : 0) * 60);
+  const h = areaHours(e, "Exercise");
+  return h === undefined ? undefined : Math.round(h * 60);
 }
 
 /** Screen time from the time use line, for finished days only (a day logged "so far" would undercount). */
@@ -344,25 +378,8 @@ export const FACTORS: Factor[] = [
   { key: "phoneUnlocks", label: "Phone unlocks", get: phoneUnlocks },
 ];
 
-/** Factors from the time use lines (hours per category), added when present. */
+/** Factors for the other areas of life (sleep and exercise are already in FACTORS), added when present. */
 export function timeUseFactors(entries: DayEntry[]): Factor[] {
-  const names = new Map<string, string>(); // lower case to the name as written
-  for (const e of entries) {
-    const t = parseTimeUse(e.timeUse);
-    if (!t) continue;
-    const ex = exerciseCategoryFor(t)?.toLowerCase();
-    for (const k of Object.keys(t.categories)) {
-      const low = k.toLowerCase();
-      if (low === "sleep" || low === ex) continue; // already logged as sleep hours and exercise minutes
-      if (!names.has(low)) names.set(low, k);
-    }
-  }
-  return [...names.entries()].sort().map(([low, name]) => ({
-    key: "tu:" + low,
-    label: `Hours of ${name}`,
-    get: (e: DayEntry) => {
-      const t = parseTimeUse(e.timeUse);
-      return t ? categoryHours(t, name) ?? 0 : undefined;
-    },
-  }));
+  const areas = TIME_AREAS.filter((a) => a !== "Sleep" && a !== "Exercise" && entries.some((e) => (areaHours(e, a) ?? 0) > 0));
+  return areas.map((a) => ({ key: "tu:" + a.toLowerCase(), label: `Hours of ${a.toLowerCase()}`, get: (e: DayEntry) => areaHours(e, a) }));
 }

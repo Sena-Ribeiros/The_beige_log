@@ -4,11 +4,10 @@
 
 import type { App } from "./main";
 import { Anchor, RESTED, WAKE_EASE, WAKE_HOW, ENERGY, FAMILY, FRIENDS, MOOD_DAY, MOOD_MORNING, PARTNER, PRESENT, RUSHED, SLEEP_QUALITY, STRESS, WORKLOAD, anchorLabel } from "./anchors";
-import { DayEntry, EVENT_FEELS, EVENT_SIZES, RatedEntry, exerciseMinutes, familyHours, friendsHours, isLate, laptopHours, phoneHours, phoneUnlocks, videoSocialHours, isRated, partnerHours, partnerWord, sleepHoursOf, todayISO } from "./model";
+import { DayEntry, TIME_AREAS, areaHours, EVENT_FEELS, EVENT_SIZES, RatedEntry, exerciseMinutes, familyHours, friendsHours, isLate, laptopHours, phoneHours, phoneUnlocks, videoSocialHours, isRated, partnerHours, partnerWord, sleepHoursOf, todayISO } from "./model";
 import { DIFFICULTY, GAD7, PHQ9, QUESTIONNAIRES, SWLS, band, score } from "./questionnaires";
 import { EARLY_WARNING_TEXT, earlyWarningState, insightsFor } from "./insights";
 import { addDays, dateToNum, dynamicsOf, mean, sd } from "./stats";
-import { parseTimeUse } from "./timeuse";
 import { isDesktop, isPhoneApp } from "./storage";
 import { h, showModal, toast } from "./ui";
 
@@ -185,17 +184,17 @@ ${evs.map((e) => `<tr${inRange(e.date) ? ' class="in"' : ""}><td>${esc(fmtDate(e
   const totals = new Map<string, { h: number; days: number }>();
   let tuDays = 0;
   for (const e of all) {
-    const t = parseTimeUse(e.timeUse);
-    if (!t) continue;
+    if (areaHours(e, "Sleep") === undefined && !e.hours) continue;
     tuDays++;
-    for (const [k, v] of Object.entries(t.categories)) {
-      const cur = totals.get(k) ?? { h: 0, days: 0 };
+    for (const a of TIME_AREAS) {
+      const v = areaHours(e, a) ?? 0;
+      const cur = totals.get(a) ?? { h: 0, days: 0 };
       cur.h += v; cur.days++;
-      totals.set(k, cur);
+      totals.set(a, cur);
     }
   }
   if (tuDays) {
-    parts.push(`<h2>Time use</h2><p class="small">From the calendar summary on ${tuDays} days. Hours per day on average over those days.</p><table><thead><tr><th>Category</th><th>Hours per day</th></tr></thead><tbody>
+    parts.push(`<h2>Time use</h2><p class="small">From the hours logged per area of life on ${tuDays} days. Hours per day on average over those days.</p><table><thead><tr><th>Area</th><th>Hours per day</th></tr></thead><tbody>
 ${[...totals.entries()].sort((a, b) => b[1].h - a[1].h).map(([k, v]) => `<tr><td>${esc(k)}</td><td>${n1(v.h / tuDays)}</td></tr>`).join("\n")}
 </tbody></table>`);
     const reviews = (log.reviews ?? []).filter((r) => r.start >= start && r.end <= end && /full/i.test(r.title));

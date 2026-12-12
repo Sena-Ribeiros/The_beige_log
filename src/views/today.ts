@@ -1,6 +1,6 @@
 import type { App } from "../main";
 import { ENERGY, FAMILY, FRIENDS, RESTED, RESTED_QUESTION, WAKE_EASE, WAKE_HOW, MOOD_DAY, MOOD_MORNING, PARTNER, PRESENT, RUSHED, SLEEP_QUALITY, STRESS, WORKLOAD } from "../anchors";
-import { DayEntry, TIME_TOGETHER, TIME_TOGETHER_ORDER, activeHabits, currentPeople, daysLate, eveningDaysLate, partnerWord, todayISO } from "../model";
+import { DayEntry, TIME_AREAS, TimeArea, hoursFromLine, TIME_TOGETHER, TIME_TOGETHER_ORDER, activeHabits, currentPeople, daysLate, eveningDaysLate, partnerWord, todayISO } from "../model";
 import { addDays, dateToNum } from "../stats";
 import { mergeEntry } from "../merge";
 import { isPhoneApp } from "../storage";
@@ -53,6 +53,8 @@ export function todayView(page: HTMLElement, app: App, dateArg?: string) {
   const existing = app.log.entries.find((e) => e.date === date);
   const draft: DayEntry = existing ? structuredClone(existing) : { date, activities: [], tags: [], updatedAt: "" };
   const original = existing ? JSON.stringify(existing) : undefined; // to merge with the other device on save
+  // Days from before the hour lists: show the hours their time use line holds.
+  if (!draft.hours && draft.timeUse) draft.hours = hoursFromLine(draft.timeUse);
   let dirty = false;
   app.pageDirty = () => dirty;
   const status = h("span", { class: "muted save-status" });
@@ -115,6 +117,32 @@ export function todayView(page: HTMLElement, app: App, dateArg?: string) {
   let folder = timeUseFolder(app.handle);
   let pendingTimeUse: { date: string; line: string; analysis?: string } | undefined;
   const tuBox = h("div", {});
+  // Hours per area of life: chosen by hand, or filled in from an imported or pasted line.
+  // These are what the analyses use.
+  const hoursBox = h("div", { class: "hours-grid" });
+  const hoursTotal = h("p", { class: "hint block hours-total" });
+  const drawHours = () => {
+    const cur = draft.hours ?? {};
+    const total = TIME_AREAS.reduce((sum, a) => sum + (cur[a] ?? 0), 0);
+    hoursTotal.textContent = Object.keys(cur).length ? `Total ${Math.round(total * 10) / 10} h${total > 24.5 ? ", more than a day: check the numbers" : ""}` : "";
+    hoursBox.replaceChildren(...TIME_AREAS.map((a: TimeArea) => {
+      const v = cur[a];
+      const values = Array.from({ length: 25 }, (_, i) => i);
+      if (v !== undefined && !values.includes(v)) values.push(v);
+      values.sort((x, y) => x - y);
+      const sel = h("select", { "aria-label": `Hours of ${a}` },
+        h("option", { value: "" }, "–"),
+        ...values.map((n) => h("option", { value: String(n), selected: v === n }, `${n} h`)));
+      if (v === undefined) sel.value = "";
+      sel.addEventListener("change", () => {
+        const next = { ...(draft.hours ?? {}) };
+        if (sel.value === "") delete next[a]; else next[a] = Number(sel.value);
+        draft.hours = Object.keys(next).length ? next : undefined;
+        touch(); drawHours();
+      });
+      return h("label", { class: "hours-cell" }, h("span", {}, a), sel);
+    }));
+  };
   const drawTimeUse = () => {
     drawHints();
     const t = parseTimeUse(draft.timeUse);
@@ -134,6 +162,7 @@ export function todayView(page: HTMLElement, app: App, dateArg?: string) {
       const analysis = lines.slice(first + 1).join("\n").trim() || undefined;
       const target = p.date ?? date;
       pendingTimeUse = { date: target, line, analysis };
+      if (target === date) { const hrs = hoursFromLine(line); if (hrs) { draft.hours = hrs; drawHours(); } }
       preview.textContent = `Will be saved to ${target === date ? "this day" : prettyDate(target)}: ${describeTimeUse(p)}${analysis ? ", with the analysis" : ""}.`;
       touch();
     });
@@ -142,7 +171,9 @@ export function todayView(page: HTMLElement, app: App, dateArg?: string) {
       b.disabled = true; b.textContent = "Importing…";
       try { await resync(); } finally { if (b.isConnected) { b.disabled = false; b.textContent = "Import time audit"; } }
     } }, "Import time audit");
+    drawHours();
     tuBox.replaceChildren(
+      h("div", { class: "field" }, h("label", {}, "Hours of the day", h("span", { class: "hint" }, "filled in when you import or paste a line")), hoursBox, hoursTotal),
       t ? h("p", { class: "derived" }, `${describeTimeUse(t)}.`) : "",
       draft.timeUseAnalysis ? h("details", { class: "analysis" }, h("summary", {}, "Time use analysis for this day"), h("div", { class: "analysis-text" }, draft.timeUseAnalysis)) : "",
       t ? h("details", { class: "analysis" }, h("summary", {}, "Paste a line by hand instead"), input, preview) : h("div", {}, input, preview),
@@ -189,7 +220,7 @@ export function todayView(page: HTMLElement, app: App, dateArg?: string) {
       if (pendingTimeUse.analysis) draft.timeUseAnalysis = pendingTimeUse.analysis;
       pendingTimeUse = undefined;
     }
-    const nothing = !draft.morningAt && !draft.eveningAt && !draft.timeUse;
+    const nothing = !draft.morningAt && !draft.eveningAt && !draft.timeUse && !draft.hours;
     if (nothing && !pendingTimeUse) return toast("Fill in at least one thing before saving.", "error");
     draft.updatedAt = now;
     const i = app.log.entries.findIndex((e) => e.date === date);
@@ -199,8 +230,9 @@ export function todayView(page: HTMLElement, app: App, dateArg?: string) {
     if (pendingTimeUse) {
       const p = pendingTimeUse;
       const t = app.log.entries.find((e) => e.date === p.date);
-      if (t) { t.timeUse = p.line; if (p.analysis) t.timeUseAnalysis = p.analysis; t.updatedAt = now; }
-      else app.log.entries.push({ date: p.date, timeUse: p.line, timeUseAnalysis: p.analysis, activities: [], tags: [], updatedAt: now });
+      const hrs = hoursFromLine(p.line);
+      if (t) { t.timeUse = p.line; if (p.analysis) t.timeUseAnalysis = p.analysis; if (hrs) t.hours = hrs; t.updatedAt = now; }
+      else app.log.entries.push({ date: p.date, timeUse: p.line, timeUseAnalysis: p.analysis, hours: hrs, activities: [], tags: [], updatedAt: now });
     }
     await app.persist();
     dirty = false;
@@ -274,7 +306,7 @@ export function todayView(page: HTMLElement, app: App, dateArg?: string) {
     ),
     h("section", { class: "card" },
       h("h2", {}, "Time use"),
-      h("p", { class: "hint block" }, "How the day's time was spent, from waking up to going to sleep: the share of the day in each area of life (for example Sleep, Work, Exercise, Hobbies, Chores), and how much of it was with your partner, friends or family. One line, like: 2026-12-12 | day 24h | Sleep 33%, Work 35%, Exercise 5%, Hobbies 12%, Chores 10% | with partner 10%, friends 5%, family 0% | unlogged 5%"),
+      h("p", { class: "hint block" }, "How the day's hours were spent. Choose the hours by hand, or import or paste a time use line and they fill in by themselves. A line looks like: 2026-12-12 | day 24h | Sleep 8h, Work 9h, Exercise 1h, Hobbies 2h, Logistics 3h, Other 1h | with partner 3h, friends 1h, family 0h. Its areas are sorted into the ones below by name, so a line from any tracking tool works."),
       tuBox,
     ),
     !ppl.partner && !ppl.friends && !ppl.family ? "" : h("section", { class: "card" },
@@ -310,7 +342,7 @@ export function todayView(page: HTMLElement, app: App, dateArg?: string) {
         if (!n || !page.isConnected) return;
         if (!dirty) { app.go("today", date); return; }
         const e = app.log.entries.find((x) => x.date === date);
-        if (e) { draft.timeUse = e.timeUse; draft.timeUseAnalysis = e.timeUseAnalysis; }
+        if (e) { draft.timeUse = e.timeUse; draft.timeUseAnalysis = e.timeUseAnalysis; draft.hours = e.hours; }
         drawTimeUse();
         return;
       }
@@ -328,7 +360,7 @@ export function todayView(page: HTMLElement, app: App, dateArg?: string) {
       if (!dirty) { app.go("today", date); return; }
       // Keep unsaved answers, and only bring in the new time use.
       const e = app.log.entries.find((x) => x.date === date);
-      if (e) { draft.timeUse = e.timeUse; draft.timeUseAnalysis = e.timeUseAnalysis; }
+      if (e) { draft.timeUse = e.timeUse; draft.timeUseAnalysis = e.timeUseAnalysis; draft.hours = e.hours; }
       drawTimeUse();
     } finally { syncing = false; }
   }

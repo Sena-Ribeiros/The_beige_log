@@ -103,24 +103,6 @@ export function categoryHours(t: TimeUse, name: string): number | undefined {
   return key === undefined ? undefined : t.categories[key];
 }
 
-// Which time use category counts as exercise. Saved in the log file's settings.
-let exerciseCategory: string | undefined;
-export function setExerciseCategory(name: string | undefined) {
-  exerciseCategory = name;
-}
-
-const EXERCISE_GUESSES = [/^exercise$/i, /physical/i, /sport/i, /gym/i, /exercise/i, /^body$/i];
-
-/** The category used for exercise: the one chosen in the app, or a good guess from its name. */
-export function exerciseCategoryFor(t: TimeUse): string | undefined {
-  if (exerciseCategory) return exerciseCategory;
-  for (const re of EXERCISE_GUESSES) {
-    const k = Object.keys(t.categories).find((c) => re.test(c));
-    if (k) return k;
-  }
-  return undefined;
-}
-
 /** Every category name seen in a set of time use lines, most used first. */
 export function allCategories(lines: (string | undefined)[]): string[] {
   const counts = new Map<string, number>();
