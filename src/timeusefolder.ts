@@ -76,12 +76,18 @@ export async function syncTimeUse(log: BeigeLog, handle: LogHandle): Promise<num
  * Phone: the system picker opens and you pick one or more time use files (for example
  * the day's file in the Drive folder). Returns how many items changed, or undefined if cancelled.
  */
-export async function importPickedFiles(log: BeigeLog): Promise<number | undefined> {
+export async function importPickedFiles(log: BeigeLog): Promise<{ changed: number; dates: string[] } | undefined> {
   if (!isPhoneApp) return undefined;
   const { invoke } = await import("@tauri-apps/api/core");
   const files = await invoke<TimeUseFile[]>("android_pick_time_use_files");
   if (!files.length) return undefined;
-  return applyFiles(log, files);
+  const changed = applyFiles(log, files);
+  // The days the picked files are about (their first lines), so the app can offer the day before.
+  const dates = files.map((f) => {
+    const first = cleanLines(f.text).find((l) => l.trim() !== "");
+    return first ? parseTimeUse(unquote(first))?.date : undefined;
+  }).filter((d): d is string => !!d).sort();
+  return { changed, dates };
 }
 
 /** Copies what the files hold into the log. */

@@ -334,11 +334,24 @@ export function todayView(page: HTMLElement, app: App, dateArg?: string) {
     syncing = true;
     try {
       if (isPhoneApp) {
-        let n: number | undefined;
-        try { n = await importPickedFiles(app.log); } catch (e) { toast(String(e instanceof Error ? e.message : e), "error"); return; }
-        if (n === undefined) return;
-        if (n) await app.persist();
-        toast(n ? `${n} items imported` : "Nothing new in that file");
+        let n = 0;
+        // Pick a day's file, then offer the day before, whose file the evening run rewrites
+        // as a finished day. On the computer the folder holds both files, so one import covers both.
+        const pickOnce = async (): Promise<string[] | undefined> => {
+          let r: { changed: number; dates: string[] } | undefined;
+          try { r = await importPickedFiles(app.log); } catch (e) { toast(String(e instanceof Error ? e.message : e), "error"); return undefined; }
+          if (!r) return undefined;
+          n += r.changed;
+          if (r.changed) await app.persist();
+          toast(r.changed ? `${r.changed} items imported` : "Nothing new in that file");
+          return r.dates;
+        };
+        const dates = await pickOnce();
+        if (!dates) return;
+        if (dates.length) {
+          const before = addDays(dates[0], -1);
+          if (await confirmBox(`Update ${prettyDate(before)} too? Choose the file for that day so it gets its finished numbers.`, "Choose file", "Not now")) await pickOnce();
+        }
         if (!n || !page.isConnected) return;
         if (!dirty) { app.go("today", date); return; }
         const e = app.log.entries.find((x) => x.date === date);
