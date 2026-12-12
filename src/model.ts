@@ -305,23 +305,17 @@ function addDaysISO(date: string, n: number): string {
 export const isLate = (e: DayEntry) => (daysLate(e.date, e.eveningAt) ?? 0) >= 2;
 
 /**
- * Hours with someone: from the time use line when it lists who you were with
- * (someone missing from a line that lists others counts as 0), otherwise the rough choice.
+ * Hours with someone, from the People card's time choice. Time use lines no longer count
+ * time together: it is rarely in a calendar (a partner you live with, family at home,
+ * friends at school), so a calendar based 0 h would be wrong. Older lines that list it are ignored.
  */
-function hoursWith(e: DayEntry, key: string, choice: number | undefined): number | undefined {
-  const t = parseTimeUse(e.timeUse);
-  if (t?.with[key] !== undefined) return t.with[key];
-  if (t && (t.withNone || Object.keys(t.with).length)) return 0;
+function hoursWith(choice: number | undefined): number | undefined {
   return choice === undefined ? undefined : TIME_TOGETHER[choice]?.hours;
 }
 
-export const partnerHours = (e: DayEntry) => {
-  const t = parseTimeUse(e.timeUse);
-  const key = ["gf", "bf", "partner"].find((k) => t?.with[k] !== undefined) ?? "gf";
-  return hoursWith(e, key, e.partnerTime);
-};
-export const friendsHours = (e: DayEntry) => hoursWith(e, "friends", e.friendsTime);
-export const familyHours = (e: DayEntry) => hoursWith(e, "family", e.familyTime);
+export const partnerHours = (e: DayEntry) => hoursWith(e.partnerTime);
+export const friendsHours = (e: DayEntry) => hoursWith(e.friendsTime);
+export const familyHours = (e: DayEntry) => hoursWith(e.familyTime);
 
 /**
  * Hours slept the night before this day. The time audit's day starts at the Sleep

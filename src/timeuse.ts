@@ -1,11 +1,13 @@
 // Reads the one-line summary from the time use audit skill, for example:
-// 2026-12-08 | day 24.5h | Sleep 30%, Artistic Hobby 8%, Mental Hobby (learning) 4%, PhD 31%, Physical Hobby 6% | with gf 8%, friends 8% | unlogged 5%
+// 2026-12-08 | day 24.5h | Sleep 30%, Artistic Hobby 8%, Mental Hobby (learning) 4%, PhD 31%, Physical Hobby 6% | unlogged 5%
 // Category names are whatever the calendars are called. Items are separated by
 // ", " and the last word of each item is the amount. Percentages are of the day
 // length; plain hours ("PhD 6.5h") and minutes ("Gym 45min") also work.
 // An optional last section holds screen time from ActivityWatch:
 // "screen: phone 6.1h, laptop 0.7h, YouTube 1.4h, Instagram 1.1h, other social 0.2h, unlocks 83"
 // or, for a day still going, "screen so far 21:30: phone 2.6h, ...".
+// Older lines may hold a "with gf 8%, friends 8%" section. It is still read, but nothing
+// uses it any more: time together comes from the People card instead.
 
 export interface TimeUse {
   date?: string;
@@ -116,9 +118,8 @@ export function allCategories(lines: (string | undefined)[]): string[] {
 export function describeTimeUse(t: TimeUse): string {
   const fmt = (h: number) => (h < 1 ? `${Math.round(h * 60)} min` : `${h.toFixed(1)} h`);
   const cats = Object.entries(t.categories).map(([k, h]) => `${k} ${fmt(h)}`);
-  const withs = Object.entries(t.with).map(([k, h]) => `${k === "gf" ? "girlfriend" : k === "bf" ? "boyfriend" : k} ${fmt(h)}`);
   const screen = t.screen && Object.keys(t.screen.hours).length
     ? `screen${t.screen.soFar ? ` until ${t.screen.soFar}` : ""}: ` + Object.entries(t.screen.hours).map(([k, h]) => `${k} ${fmt(h)}`).join(", ") + (t.screen.unlocks !== undefined ? `, ${t.screen.unlocks} unlocks` : "")
     : "";
-  return [cats.join(", "), withs.length ? "with " + withs.join(", ") : t.withNone ? "no social time" : "", screen].filter(Boolean).join(" · ");
+  return [cats.join(", "), screen].filter(Boolean).join(" · ");
 }

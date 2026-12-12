@@ -31,6 +31,29 @@ export interface LogHandle {
   demo?: boolean;
   /** The file as this device last read or wrote it, used to merge changes from the other device. */
   base?: BeigeLog;
+  /**
+   * Earlier versions of the file that this device already read or wrote. Google Drive on the
+   * phone can hand back an old copy of the file just after a save; such a copy must not
+   * count as a change from the other device, or it would undo the save.
+   */
+  older?: string[];
+}
+
+function setBase(handle: LogHandle, next: BeigeLog) {
+  if (handle.base) {
+    const prev = serialiseLog(handle.base);
+    handle.older = [prev, ...(handle.older ?? []).filter((x) => x !== prev)].slice(0, 20);
+  }
+  handle.base = next;
+}
+
+// Reading and saving take turns, so a read started when the app comes back to the front
+// can never mix with a save that is under way.
+let queue: Promise<unknown> = Promise.resolve();
+function inTurn<T>(fn: () => Promise<T>): Promise<T> {
+  const run = queue.then(fn, fn);
+  queue = run.catch(() => undefined);
+  return run;
 }
 
 export interface RecentFile {
@@ -166,7 +189,11 @@ export async function createNew(): Promise<{ handle: LogHandle; log: BeigeLog } 
  * Reads the file again and merges in what another device saved since this device last
  * read or wrote it. Changes `log` in place. Returns true if anything came in.
  */
-export async function refresh(handle: LogHandle, log: BeigeLog): Promise<boolean> {
+export function refresh(handle: LogHandle, log: BeigeLog): Promise<boolean> {
+  return inTurn(() => refreshNow(handle, log));
+}
+
+async function refreshNow(handle: LogHandle, log: BeigeLog): Promise<boolean> {
   if (!handle.path || !handle.base) return false;
   let theirs: BeigeLog;
   try {
@@ -177,9 +204,11 @@ export async function refresh(handle: LogHandle, log: BeigeLog): Promise<boolean
   }
   const disk = serialiseLog(theirs);
   if (disk === serialiseLog(handle.base)) return false;
+  // An old copy of what this device already had (a stale read): nothing new in it.
+  if (handle.older?.includes(disk)) return false;
   const before = serialiseLog(log);
   replaceContents(log, mergeLogs(handle.base, log, theirs));
-  handle.base = theirs;
+  setBase(handle, theirs);
   return serialiseLog(log) !== before;
 }
 
@@ -188,13 +217,17 @@ export async function refresh(handle: LogHandle, log: BeigeLog): Promise<boolean
  * The desktop app keeps a .bak copy of the previous save; the phone keeps one in its own storage.
  * Returns true if changes from the other device were merged in.
  */
-export async function save(handle: LogHandle, log: BeigeLog): Promise<boolean> {
+export function save(handle: LogHandle, log: BeigeLog): Promise<boolean> {
+  return inTurn(() => saveNow(handle, log));
+}
+
+async function saveNow(handle: LogHandle, log: BeigeLog): Promise<boolean> {
   if (handle.demo) return false;
   if (handle.path) {
-    const merged = await refresh(handle, log);
+    const merged = await refreshNow(handle, log);
     const contents = serialiseLog(log);
     await writeText(handle.path, contents);
-    handle.base = parseLog(contents);
+    setBase(handle, parseLog(contents));
     return merged;
   }
   const contents = serialiseLog(log);
