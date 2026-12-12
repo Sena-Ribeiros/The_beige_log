@@ -131,6 +131,20 @@ function cleanLines(text: string) {
 
 const unquote = (l: string) => l.trim().replace(/^`+|`+$/g, "").trim();
 
+const CORRECTED = /^[#*\s]*corrected days[*:\s]*$/i;
+
+/** The full time use lines listed under a "Corrected days" heading, until the next section. */
+function correctedLines(lines: string[]): { date: string; line: string }[] {
+  const out: { date: string; line: string }[] = [];
+  for (const raw of lines) {
+    if (/^[#*\s]*screen days[*:\s]*$/i.test(raw.trim())) break;
+    const line = unquote(raw.replace(/^\s*[-*]\s+/, ""));
+    const t = line ? parseTimeUse(line) : undefined;
+    if (t?.date) out.push({ date: t.date, line });
+  }
+  return out;
+}
+
 /** Reads a review file: line 1 "review | START | END | TITLE", then markdown, then an optional "Corrected days" list of full paste lines. */
 export function parseReview(f: TimeUseFile): Review | undefined {
   const lines = cleanLines(f.text);
@@ -182,7 +196,13 @@ export function parseFolder(files: TimeUseFile[]): { days: Map<string, FolderDay
     const t = parseTimeUse(line);
     if (!t?.date) continue;
     offer(t.date, line, f.name, f.modified);
-    const analysis = lines.slice(first + 1).join("\n").trim();
+    // A daily file can end with a "Corrected days" list (like a review): for example the day
+    // before, rechecked as a finished day. Those lines update their own days, so importing
+    // one day's file also corrects the day before.
+    const rest = lines.slice(first + 1);
+    const cut = rest.findIndex((l) => CORRECTED.test(l.trim()));
+    if (cut >= 0) for (const c of correctedLines(rest.slice(cut + 1))) if (c.date !== t.date) offer(c.date, c.line, f.name, f.modified);
+    const analysis = (cut < 0 ? rest : rest.slice(0, cut)).join("\n").trim();
     if (analysis && (analysisAt.get(t.date) ?? -1) < f.modified) {
       analysisAt.set(t.date, f.modified);
       out.get(t.date)!.analysis = analysis;
