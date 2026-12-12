@@ -122,8 +122,8 @@ export function todayView(page: HTMLElement, app: App, dateArg?: string) {
   const hoursBox = h("div", { class: "hours-grid" });
   const hoursTotal = h("p", { class: "hint block hours-total" });
   const hoursChart = h("div", { class: "hours-chart", role: "img" });
-  // Validated categorical colours (colour-blind safe in this order), one per kind of screen use.
-  const SCREEN_COLOURS = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17"];
+  // Shades of the app's terracotta accent (his wish), dark to light, one per kind of screen use.
+  const SCREEN_COLOURS = ["#7a3218", "#b4552f", "#d27a52", "#e6a07c", "#f0c3a8", "#5a2512"];
   const SCREEN_KIND_ORDER = [/youtube/i, /instagram/i, /social/i, /messag/i, /browser|chrome|comet|web/i];
   // Screen time from the line: device totals on top, then each kind of use the line names
   // (YouTube, Instagram, ...), and whatever is left of the total as "Other".
