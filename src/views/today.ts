@@ -126,7 +126,7 @@ export function todayView(page: HTMLElement, app: App, dateArg?: string) {
   const SCREEN_COLOURS = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17"];
   const SCREEN_KIND_ORDER = [/youtube/i, /instagram/i, /social/i, /messag/i, /browser|chrome|comet|web/i];
   // Screen time from the line: device totals on top, then each kind of use the line names
-  // (YouTube, Instagram, ...), and whatever is left of the total as "Everything else".
+  // (YouTube, Instagram, ...), and whatever is left of the total as "Other".
   const screenChart = h("div", { class: "hours-chart screen-chart", role: "img" });
   const drawScreen = (sc: ScreenTime | undefined) => {
     const devices = Object.entries(sc?.hours ?? {}).filter(([k]) => /^(phone|laptop)$/i.test(k));
@@ -137,7 +137,7 @@ export function todayView(page: HTMLElement, app: App, dateArg?: string) {
     const kinds: [string, number, boolean][] = Object.entries(sc.hours)
       .filter(([k]) => !/^(phone|laptop)$/i.test(k)).map(([k, v]) => [k.charAt(0).toUpperCase() + k.slice(1), v, false]);
     const rest = total - kinds.reduce((a, [, v]) => a + v, 0);
-    if (rest >= 0.05) kinds.push(["Everything else", rest, true]);
+    if (rest >= 0.05) kinds.push(["Other", rest, true]);
     const sub = [...devices.map(([k, v]) => `${k.charAt(0).toUpperCase() + k.slice(1)} ${fmt(v)}`), sc.unlocks !== undefined ? `${sc.unlocks} unlocks` : ""].filter(Boolean).join(" · ");
     // Colours follow the kind, never its place, so YouTube is the same colour every day.
     const used = new Set<number>();
