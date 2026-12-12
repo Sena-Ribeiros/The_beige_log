@@ -8,6 +8,7 @@ import { ENERGY, MOOD_DAY, MOOD_MORNING, PRESENT, RUSHED, SLEEP_QUALITY, STRESS,
 import { DayEntry, TIME_AREAS, TimeUseReview, areaHours, exerciseMinutes, familyHours, friendsHours, laptopHours, partnerHours, partnerWord, phoneHours, phoneUnlocks, videoSocialHours, sleepHoursOf, todayISO } from "../model";
 import { addDays, mean } from "../stats";
 import { h, prettyDate } from "../ui";
+import { markdownBlock } from "../markdown";
 
 export type PeriodKind = "start" | "work" | "full";
 export const PERIODS: { id: PeriodKind; title: string; days: number; hint: string }[] = [
@@ -153,7 +154,7 @@ export function weeksView(page: HTMLElement, app: App, arg?: string) {
               h("div", { class: "audit-card" },
                 timeSummary(app, x.start, x.end < today ? x.end : today),
                 x.review
-                  ? h("div", { class: "audit-text" }, x.review.text)
+                  ? markdownBlock(x.review.text, "audit-text")
                   : h("p", { class: "muted small" }, ongoing
                       ? `Review not written yet. time_audit writes the ${p.title.toLowerCase()} review the day after ${prettyDate(x.end)}.`
                       : "No review from time_audit for these days."))),

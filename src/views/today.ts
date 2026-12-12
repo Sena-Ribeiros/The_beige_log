@@ -7,7 +7,8 @@ import { isPhoneApp } from "../storage";
 import { pickThought, thoughtById } from "../thoughts";
 import { ScreenTime, describeTimeUse, parseTimeUse } from "../timeuse";
 import { ChoiceElement, choice, confirmBox, h, prettyDate, showModal, tagInput, toast } from "../ui";
-import { importPickedFiles, lastRead, pickFolder, setTimeUseFolder, syncTimeUse, timeUseFolder } from "../timeusefolder";
+import { TimeUseFile, applyFiles, lastRead, pickTimeUseFiles, syncTimeUse, timeUseFolder } from "../timeusefolder";
+import { markdownBlock } from "../markdown";
 
 const MORNING_KEYS: (keyof DayEntry)[] = ["morningMood", "sleepQuality", "rested", "wakeEase", "wakeHow"];
 const EVENING_KEYS: (keyof DayEntry)[] = ["mood", "energy", "stress", "present", "rushed", "workload", "partner", "partnerTime", "friends", "friendsTime", "family", "familyTime", "highPoint", "lowPoint", "journal"];
@@ -56,7 +57,6 @@ export function todayView(page: HTMLElement, app: App, dateArg?: string) {
   // Days from before the hour lists: show the hours their time use line holds.
   if (!draft.hours && draft.timeUse) draft.hours = hoursFromLine(draft.timeUse);
   let dirty = false;
-  app.pageDirty = () => dirty;
   const status = h("span", { class: "muted save-status" });
   const setStatus = () => {
     status.classList.toggle("unsaved", dirty);
@@ -79,12 +79,12 @@ export function todayView(page: HTMLElement, app: App, dateArg?: string) {
 
   // Morning: sleep hours.
 
-  // Evening: time together, and what the time use line says about it.
+  // Evening: time together, chosen on the People card (calendars rarely hold it).
   const ppl = currentPeople();
   const pw = partnerWord();
   const timeOptions = TIME_TOGETHER_ORDER.map((i) => ({ value: i, label: TIME_TOGETHER[i].label, text: TIME_TOGETHER[i].online ? "Only through messages, calls or video calls, not in person." : undefined }));
   // Time first, then how it felt. With no time together at all, there is nothing to rate.
-  const personPair = (timeKey: "partnerTime" | "friendsTime" | "familyTime", feelKey: "partner" | "friends" | "family", timeLabel: string, feelLabel: string, feelName: string, feelOptions: { value: number; label: string; text?: string }[], who: "gf" | "friends" | "family") => {
+  const personPair = (timeKey: "partnerTime" | "friendsTime" | "familyTime", feelKey: "partner" | "friends" | "family", timeLabel: string, feelLabel: string, feelName: string, feelOptions: { value: number; label: string; text?: string }[]) => {
     let starting = true; // clearing an old answer when the page opens is not an unsaved change
     const feel = choice({ name: feelName, options: feelOptions, value: draft[feelKey], onChange: (v) => { draft[feelKey] = v; if (!starting) touch(); } });
     const lock = () => feel.setLocked(draft[timeKey] === 0);
@@ -92,29 +92,12 @@ export function todayView(page: HTMLElement, app: App, dateArg?: string) {
     lock();
     starting = false;
     return [
-      field(timeLabel, null, h("div", {}, time, fromTimeUse(who))),
+      field(timeLabel, null, time),
       field(feelLabel, null, feel),
     ];
   };
-  // Hints under each "Time with" question, redrawn when the time use changes.
-  const hints = new Map<string, HTMLElement>();
-  const drawHints = () => {
-    const t = parseTimeUse(draft.timeUse);
-    for (const [who, el] of hints) {
-      const v = t ? (who === "gf" ? t.with.gf ?? t.with.bf ?? t.with.partner : t.with[who]) : undefined;
-      const listed = t && (v !== undefined || t.withNone || Object.keys(t.with).length > 0);
-      el.textContent = listed ? `From your time audit: ${(v ?? 0).toFixed(1)} h. The analysis uses this number.` : "";
-      el.hidden = !listed;
-    }
-  };
-  const fromTimeUse = (who: "gf" | "friends" | "family") => {
-    const el = h("p", { class: "hint block" });
-    hints.set(who, el);
-    return el;
-  };
   // Evening: time use. Typed or pasted by hand, or imported: on the computer from the linked
   // folder (asked for the first time), on the phone by picking the day's file.
-  let folder = timeUseFolder(app.handle);
   let pendingTimeUse: { date: string; line: string; analysis?: string } | undefined;
   const tuBox = h("div", {});
   // Hours per area of life: chosen by hand, or filled in from an imported or pasted line.
@@ -208,12 +191,11 @@ export function todayView(page: HTMLElement, app: App, dateArg?: string) {
     }));
   };
   const drawTimeUse = () => {
-    drawHints();
     const t = parseTimeUse(draft.timeUse);
     const input = h("textarea", {
       rows: 2,
       class: "mono prompt",
-      placeholder: "Type or paste the day's time use line here, or press Import time audit to read it from your tracking file (.md or .txt).",
+      placeholder: "Type or paste the day's time use line here.",
     });
     const preview = h("p", { class: "hint block" });
     input.addEventListener("input", () => {
@@ -230,18 +212,24 @@ export function todayView(page: HTMLElement, app: App, dateArg?: string) {
       preview.textContent = `Will be saved to ${target === date ? "this day" : prettyDate(target)}: ${describeTimeUse(p)}${analysis ? ", with the analysis" : ""}.`;
       touch();
     });
+    // Once the day has a time use line, the same button brings in a newer version of it.
+    const label = draft.timeUse ? "Update time audit" : "Import time audit";
     const check = h("button", { class: "primary", onclick: async (ev: Event) => {
       const b = ev.currentTarget as HTMLButtonElement;
-      b.disabled = true; b.textContent = "Importing…";
-      try { await resync(); } finally { if (b.isConnected) { b.disabled = false; b.textContent = "Import time audit"; } }
-    } }, "Import time audit");
+      b.disabled = true; b.textContent = draft.timeUse ? "Updating…" : "Importing…";
+      try { await resync(); } finally { if (b.isConnected) { b.disabled = false; b.textContent = label; } }
+    } }, label);
+    const format = h("div", { class: "line-format" },
+      h("p", { class: "hint block" }, "Paste the first line of your tracking file, and the rest of the file below it if you want its analysis kept too. A line looks like this:"),
+      h("p", { class: "mono example-line" }, "2026-12-12 | day 24h | Sleep 8h, Work 9h, Exercise 1h, Hobbies 2h, Logistics 3h, Other 1h"),
+      h("p", { class: "hint block" }, "The date, the length of the day, then the time in each area, separated by commas. Amounts can be hours (6.5h), minutes (45min) or percentages of the day (30%). Areas are sorted into the hour lists above by name. ",
+        h("button", { class: "link inline", type: "button", onclick: () => openSettings() }, "More in Settings")));
     drawHours();
     drawScreen(t?.screen);
     tuBox.replaceChildren(
       h("div", { class: "field" }, h("label", {}, "Hours of the day", h("span", { class: "hint" }, "filled in when you import or paste a line")), hoursBox, hoursTotal),
-      t ? h("p", { class: "derived" }, `${describeTimeUse(t)}.`) : "",
-      draft.timeUseAnalysis ? h("details", { class: "analysis" }, h("summary", {}, "Time use analysis for this day"), h("div", { class: "analysis-text" }, draft.timeUseAnalysis)) : "",
-      t ? h("details", { class: "analysis" }, h("summary", {}, "Paste a line by hand instead"), input, preview) : h("div", {}, input, preview),
+      draft.timeUseAnalysis ? h("details", { class: "analysis" }, h("summary", {}, "Time use analysis for this day"), markdownBlock(draft.timeUseAnalysis, "analysis-text")) : "",
+      h("details", { class: "analysis" }, h("summary", {}, "Paste a line by hand instead"), format, input, preview),
       h("div", { class: "row-end" }, check),
       hoursChart,
       screenChart,
@@ -373,14 +361,15 @@ export function todayView(page: HTMLElement, app: App, dateArg?: string) {
     ),
     h("section", { class: "card" },
       h("h2", {}, "Time use"),
-      h("p", { class: "hint block" }, "How the day's hours were spent. Choose the hours by hand, or import or paste a time use line and they fill in by themselves. A line looks like: 2026-12-12 | day 24h | Sleep 8h, Work 9h, Exercise 1h, Hobbies 2h, Logistics 3h, Other 1h | with partner 3h, friends 1h, family 0h. Its areas are sorted into the ones below by name, so a line from any tracking tool works."),
+      h("p", { class: "hint block" }, "How the day's hours were spent. Choose them by hand, or import your time audit and they fill in by themselves. ",
+        h("button", { class: "link inline", type: "button", onclick: () => openSettings() }, "How importing works")),
       tuBox,
     ),
     !ppl.partner && !ppl.friends && !ppl.family ? "" : h("section", { class: "card" },
       h("h2", {}, "People"),
-      ...(ppl.partner ? personPair("partnerTime", "partner", `Time with my ${pw}`, `With my ${pw}, things felt…`, `Relationship with ${pw}`, PARTNER, "gf") : []),
-      ...(ppl.friends ? personPair("friendsTime", "friends", "Time with friends", "With friends, things felt…", "Relationships with friends", FRIENDS, "friends") : []),
-      ...(ppl.family ? personPair("familyTime", "family", "Time with my family", "With my family, things felt…", "Relationships with family", FAMILY, "family") : []),
+      ...(ppl.partner ? personPair("partnerTime", "partner", `Time with my ${pw}`, `With my ${pw}, things felt…`, `Relationship with ${pw}`, PARTNER) : []),
+      ...(ppl.friends ? personPair("friendsTime", "friends", "Time with friends", "With friends, things felt…", "Relationships with friends", FRIENDS) : []),
+      ...(ppl.family ? personPair("familyTime", "family", "Time with my family", "With my family, things felt…", "Relationships with family", FAMILY) : []),
     ),
     h("section", { class: "card" },
       h("h2", {}, "What happened"),
@@ -394,54 +383,61 @@ export function todayView(page: HTMLElement, app: App, dateArg?: string) {
     h("div", { class: "save-bar" }, status, thoughtLink, h("div", { class: "spacer" }), delBtn, saveBtn),
   );
 
-  // The folder or file is read only when you press Import, never by itself.
+  // Settings, at the time use section. Asks first if there are unsaved answers.
+  async function openSettings() {
+    if (dirty && !(await confirmBox("You have unsaved changes. Leave this day anyway?", "Leave", "Stay"))) return;
+    app.go("settings", "time-use");
+  }
+
+  // The folder or file is read only when you press Import or Update, never by itself.
   let syncing = false;
+  // While importing, the app must not reload the log when it comes back to the front (the
+  // phone's file picker sends it to the back): that would redraw this page mid-import.
+  app.pageDirty = () => dirty || syncing;
+  /** After an import: show the day's new time use, keeping any unsaved answers. */
+  const showImported = () => {
+    if (!page.isConnected) return;
+    if (!dirty) { app.go("today", date); return; }
+    const e = app.log.entries.find((x) => x.date === date);
+    if (e) { draft.timeUse = e.timeUse; draft.timeUseAnalysis = e.timeUseAnalysis; draft.hours = e.hours; }
+    drawTimeUse();
+  };
   async function resync() {
     if (syncing || !page.isConnected) return;
     syncing = true;
     try {
       if (isPhoneApp) {
-        let n = 0;
         // Pick a day's file, then offer the day before, whose file the evening run rewrites
-        // as a finished day. On the computer the folder holds both files, so one import covers both.
-        const pickOnce = async (): Promise<string[] | undefined> => {
-          let r: { changed: number; dates: string[] } | undefined;
-          try { r = await importPickedFiles(app.log); } catch (e) { toast(String(e instanceof Error ? e.message : e), "error"); return undefined; }
-          if (!r) return undefined;
-          n += r.changed;
-          if (r.changed) await app.persist();
-          toast(r.changed ? `${r.changed} items imported` : "Nothing new in that file");
-          return r.dates;
+        // as a finished day. Both are copied in together and saved once, so the answer to
+        // the second question can never undo the first file. For each day the newest file wins.
+        const pick = async () => {
+          try { return await pickTimeUseFiles(); } catch (e) { toast(String(e instanceof Error ? e.message : e), "error"); return undefined; }
         };
-        const dates = await pickOnce();
-        if (!dates) return;
-        if (dates.length) {
-          const before = addDays(dates[0], -1);
-          if (await confirmBox(`Update ${prettyDate(before)} too? Choose the file for that day so it gets its finished numbers.`, "Choose file", "Not now")) await pickOnce();
+        const first = await pick();
+        if (!first) return;
+        const files: TimeUseFile[] = [...first.files];
+        if (first.dates.length) {
+          const before = addDays(first.dates[0], -1);
+          if (await confirmBox(`Update ${prettyDate(before)} too? Choose the file for that day so it gets its finished numbers.`, "Choose file", "Not now")) {
+            const second = await pick();
+            if (second) files.push(...second.files);
+          }
         }
-        if (!n || !page.isConnected) return;
-        if (!dirty) { app.go("today", date); return; }
-        const e = app.log.entries.find((x) => x.date === date);
-        if (e) { draft.timeUse = e.timeUse; draft.timeUseAnalysis = e.timeUseAnalysis; draft.hours = e.hours; }
-        drawTimeUse();
+        const n = applyFiles(app.log, files);
+        if (n) await app.persist();
+        toast(n ? `${n} days updated` : "Nothing new in that file");
+        if (n) showImported();
         return;
       }
-      if (!folder) {
-        let dir: string | undefined;
-        try { dir = await pickFolder(); } catch (e) { toast(String(e instanceof Error ? e.message : e), "error"); return; }
-        if (!dir) return;
-        setTimeUseFolder(app.handle, dir);
-        folder = dir;
+      if (!timeUseFolder(app.handle)) {
+        // No folder linked yet: point to Settings, where it is explained and chosen.
+        if (await confirmBox("No time audit folder is linked yet. In Settings you can read how importing works and choose the folder that holds your daily files. You can also paste a line by hand.", "Open Settings", "Not now")) openSettings();
+        return;
       }
       const n = await syncTimeUse(app.log, app.handle);
       if (n) await app.persist();
-      toast(lastRead?.error ? "Could not read the folder" : n ? `${n} items updated from the folder` : "Nothing new in the folder yet", lastRead?.error ? "error" : "ok");
-      if (!n || !page.isConnected) return;
-      if (!dirty) { app.go("today", date); return; }
-      // Keep unsaved answers, and only bring in the new time use.
-      const e = app.log.entries.find((x) => x.date === date);
-      if (e) { draft.timeUse = e.timeUse; draft.timeUseAnalysis = e.timeUseAnalysis; draft.hours = e.hours; }
-      drawTimeUse();
+      toast(lastRead?.error ? "Could not read the folder. Check it in Settings." : n ? `${n} items updated from the folder` : "Nothing new in the folder yet", lastRead?.error ? "error" : "ok");
+      if (n) showImported();
     } finally { syncing = false; }
   }
   drawTimeUse();

@@ -6,7 +6,7 @@ import { lastRead, pickFolder, setTimeUseFolder, syncTimeUse, timeUseFolder } fr
 import { h, toast } from "../ui";
 import { Part, reminderTimes, setReminderTimes, testNotification } from "../reminders";
 
-export function settingsView(page: HTMLElement, app: App) {
+export function settingsView(page: HTMLElement, app: App, arg?: string) {
   const folder = timeUseFolder(app.handle);
   const status = h("p", { class: "muted" });
   const showStatus = () => {
@@ -43,6 +43,7 @@ export function settingsView(page: HTMLElement, app: App) {
     return h("div", { class: "reminder-row" }, h("label", { class: "check", for: `rem-${part}` }, on, ` ${label}`), time);
   };
 
+  if (arg === "time-use") setTimeout(() => document.getElementById("time-use-settings")?.scrollIntoView({ block: "start" }), 0);
   page.append(
     h("h1", {}, "Settings"),
     h("section", { class: "card" },
@@ -70,14 +71,17 @@ export function settingsView(page: HTMLElement, app: App) {
       h("p", { class: "muted" }, "Who the evening questions ask about. Change it when life changes, for example after a break-up or when you start dating someone."),
       peopleForm(app, () => toast("Saved"), true),
     ),
-    h("section", { class: "card" },
+    h("section", { class: "card", id: "time-use-settings" },
       h("h2", {}, "Time use tracking"),
-      h("p", {}, "Optional. On the Today page you can choose the day's hours by hand, or bring them in from a time use line: the date, the length of the day, the time in each area of life, and how much of it was with your partner, friends or family. For example:"),
-      h("p", { class: "mono example-line" }, "2026-12-12 | day 24h | Sleep 8h, Work 9h, Exercise 1h, Hobbies 2h, Logistics 3h, Other 1h | with partner 3h, friends 1h, family 0h"),
-      h("p", { class: "muted" }, "The Today page keeps the hours in seven areas: Sleep, Exercise, Hobbies, Logistics, Work, Other projects and Other, and every analysis uses those. A line's own areas are sorted into them by name: names with sleep go to Sleep; exercise, physical, sport, gym, workout, run, climb or yoga to Exercise; hobby, art, music, reading or learning to Hobbies; logistics, chores, errands, home, cooking, cleaning or commute to Logistics; project to Other projects; work, job, PhD or study to Work; anything else to Other. Amounts can be percentages of the day, hours (6.5h) or minutes (45min). Type the line by hand, or keep it in a tracking file made by any tool you like: a plain text file (.md or .txt) per day, named YYYY-MM-DD.md, whose first line is that line and whose other lines are an optional note or analysis for the day."),
+      h("p", {}, "Optional. The Time use card on the Today page keeps the day's hours in seven areas (Sleep, Exercise, Hobbies, Logistics, Work, Other projects and Other), and every analysis uses those. You can choose them by hand, or import them from your time audit: a plain text file (.md or .txt) per day, named YYYY-MM-DD.md, made by any tracking tool you like."),
+      h("h3", {}, "What a file looks like"),
+      h("p", { class: "muted" }, "The first line is the day's time use line. Everything after it is an optional analysis of the day, shown on the Today page (Markdown such as **bold** is shown formatted). A line looks like this:"),
+      h("p", { class: "mono example-line" }, "2026-12-12 | day 24h | Sleep 8h, Work 9h, Exercise 1h, Hobbies 2h, Logistics 3h, Other 1h"),
+      h("p", { class: "muted" }, "The date, the length of the day, then the time in each area, separated by commas. Amounts can be hours (6.5h), minutes (45min) or percentages of the day (30%). A line's own areas are sorted into the seven by name: names with sleep go to Sleep; exercise, physical, sport, gym, workout, run, climb or yoga to Exercise; hobby, art, music, reading or learning to Hobbies; logistics, chores, errands, home, cooking, cleaning or commute to Logistics; project to Other projects; work, job, PhD or study to Work; anything else to Other. Time with people is not part of the line: it is asked on the People card."),
+      h("h3", {}, "Importing"),
       isPhoneApp
-        ? h("p", {}, "On the phone, press Import time audit on the Today page and pick the day's file (or several days' files) wherever you keep them, for example in Google Drive. The app copies what they hold into your log.")
-        : h("p", {}, "On the computer, choose the folder that holds those files here (for example a folder inside your Google Drive folder), and press Import time audit on the Today page. The app reads the folder only when you press that button (or Read now here), and never changes it."),
+        ? h("p", {}, "On the phone, press Import time audit on the Today page and pick the day's file wherever you keep it, for example in Google Drive. The app then offers to update the day before too. Once a day has its time use, the button reads Update time audit, so you can bring in a newer file later in the day.")
+        : h("p", {}, "On the computer, choose the folder that holds those files (for example a folder inside your Google Drive folder), then press Import time audit on the Today page. The app reads the folder only when you press that button (it reads Update time audit once the day has its time use) or Read now here, and never changes it. If your files move, choose the new folder here."),
       isPhoneApp ? "" : h("div", { class: "field" }, h("label", {}, "Folder"), h("div", { class: "path" }, folder ?? "None")),
       isPhoneApp ? "" : status,
       isPhoneApp ? "" : h("div", { class: "row-start" },

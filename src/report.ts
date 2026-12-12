@@ -10,6 +10,7 @@ import { EARLY_WARNING_TEXT, earlyWarningState, insightsFor } from "./insights";
 import { addDays, dateToNum, dynamicsOf, mean, sd } from "./stats";
 import { isDesktop, isPhoneApp } from "./storage";
 import { h, showModal, toast } from "./ui";
+import { markdownToHtml } from "./markdown";
 
 export const REPORT_PERIODS = [
   { days: 7, label: "Last week" },
@@ -198,7 +199,7 @@ ${evs.map((e) => `<tr${inRange(e.date) ? ' class="in"' : ""}><td>${esc(fmtDate(e
 ${[...totals.entries()].sort((a, b) => b[1].h - a[1].h).map(([k, v]) => `<tr><td>${esc(k)}</td><td>${n1(v.h / tuDays)}</td></tr>`).join("\n")}
 </tbody></table>`);
     const reviews = (log.reviews ?? []).filter((r) => r.start >= start && r.end <= end && /full/i.test(r.title));
-    if (reviews.length && o.journal) parts.push(`<h3>Weekly time reviews</h3>${reviews.map((r) => `<p><strong>${esc(fmtDate(r.start))} to ${esc(fmtDate(r.end))}.</strong></p><div class="pre">${esc(r.text)}</div>`).join("")}`);
+    if (reviews.length && o.journal) parts.push(`<h3>Weekly time reviews</h3>${reviews.map((r) => `<p><strong>${esc(fmtDate(r.start))} to ${esc(fmtDate(r.end))}.</strong></p><div class="md">${markdownToHtml(r.text)}</div>`).join("")}`);
   }
 
   // Day by day.
@@ -225,6 +226,7 @@ h1{font-family:Georgia,serif;font-weight:500;font-size:26px;margin:0 0 4px}h2{fo
 table{border-collapse:collapse;width:100%;margin:6px 0 10px}th,td{border:1px solid #e6ddd0;padding:4px 6px;text-align:left;vertical-align:top}th{background:#f6f0e6;font-weight:600}
 table.days{font-size:11.5px}tr.in td{background:#fbf7f0}.late{font-size:10px;color:#8a5a00}.flag{background:#e9eef0;padding:10px 14px;border-radius:8px}
 .pre{white-space:pre-wrap;background:#f6f0e6;padding:8px 12px;border-radius:6px}
+.md{background:#f6f0e6;padding:8px 12px;border-radius:6px}.md p,.md ul,.md ol{margin:0 0 6px}
 @media print{body{margin:0;max-width:none}h2{break-after:avoid}tr{break-inside:avoid}}`;
   const head = o.word
     ? `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40"><head><meta charset="utf-8"><title>Mood journal report</title><style>${css}</style></head>`

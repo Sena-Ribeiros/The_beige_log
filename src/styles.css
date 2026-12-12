@@ -326,6 +326,16 @@ label.check.block { display: flex; margin: 8px 0; }
 .audit-card .week-rows { margin-bottom: 8px; }
 .audit-card .week-time + .audit-text { border-top: 1px solid var(--line); padding-top: 10px; margin-top: 4px; }
 .audit-text { white-space: pre-wrap; }
+.md { white-space: normal; }
+.md > :first-child { margin-top: 0; }
+.md > :last-child { margin-bottom: 0; }
+.md p, .md ul, .md ol, .md blockquote, .md pre { margin: 0 0 8px; }
+.md ul, .md ol { padding-left: 20px; }
+.md li { margin: 2px 0; }
+.md h3, .md h4, .md h5, .md h6 { font-size: 14px; font-weight: 600; margin: 12px 0 6px; }
+.md blockquote { border-left: 3px solid var(--line-strong); padding-left: 10px; color: var(--muted); }
+.md hr { border: 0; border-top: 1px solid var(--line); margin: 10px 0; }
+.md pre { white-space: pre-wrap; }
 .audit-card > p:last-child { margin-bottom: 0; }
 .habits { display: flex; flex-wrap: wrap; gap: 8px; }
 .habit { display: inline-flex; align-items: center; gap: 8px; border-radius: 999px; padding: 6px 14px 6px 8px; }
