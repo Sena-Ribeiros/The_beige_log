@@ -5,7 +5,7 @@ import { addDays, dateToNum } from "../stats";
 import { mergeEntry } from "../merge";
 import { isPhoneApp } from "../storage";
 import { pickThought, thoughtById } from "../thoughts";
-import { describeTimeUse, parseTimeUse } from "../timeuse";
+import { ScreenTime, describeTimeUse, parseTimeUse } from "../timeuse";
 import { ChoiceElement, choice, confirmBox, h, prettyDate, showModal, tagInput, toast } from "../ui";
 import { importPickedFiles, lastRead, pickFolder, setTimeUseFolder, syncTimeUse, timeUseFolder } from "../timeusefolder";
 
@@ -122,6 +122,30 @@ export function todayView(page: HTMLElement, app: App, dateArg?: string) {
   const hoursBox = h("div", { class: "hours-grid" });
   const hoursTotal = h("p", { class: "hint block hours-total" });
   const hoursChart = h("div", { class: "hours-chart", role: "img" });
+  // Screen time from the line: device totals on top, then each kind of use the line names
+  // (YouTube, Instagram, ...), and whatever is left of the total as "Everything else".
+  const screenChart = h("div", { class: "hours-chart screen-chart", role: "img" });
+  const drawScreen = (sc: ScreenTime | undefined) => {
+    const devices = Object.entries(sc?.hours ?? {}).filter(([k]) => /^(phone|laptop)$/i.test(k));
+    const total = devices.reduce((a, [, v]) => a + v, 0);
+    if (!sc || !total) { screenChart.replaceChildren(); screenChart.hidden = true; return; }
+    screenChart.hidden = false;
+    const fmt = (n: number) => `${Math.round(n * 10) / 10} h`;
+    const kinds: [string, number, boolean][] = Object.entries(sc.hours)
+      .filter(([k]) => !/^(phone|laptop)$/i.test(k)).map(([k, v]) => [k.charAt(0).toUpperCase() + k.slice(1), v, false]);
+    const rest = total - kinds.reduce((a, [, v]) => a + v, 0);
+    if (rest >= 0.05) kinds.push(["Everything else", rest, true]);
+    const max = Math.max(...kinds.map((r) => r[1]), 0.1);
+    const sub = [...devices.map(([k, v]) => `${k.charAt(0).toUpperCase() + k.slice(1)} ${fmt(v)}`), sc.unlocks !== undefined ? `${sc.unlocks} unlocks` : ""].filter(Boolean).join(" · ");
+    screenChart.setAttribute("aria-label", `Screen time ${fmt(total)}: ` + kinds.map(([k, v]) => `${k} ${fmt(v)}`).join(", "));
+    screenChart.replaceChildren(
+      h("div", { class: "hc-title" }, `Screen time ${fmt(total)}${sc.soFar ? `, so far until ${sc.soFar}` : ""}`),
+      h("p", { class: "hint block hc-sub" }, sub),
+      ...kinds.map(([k, v, isRest]) => h("div", { class: "hc-row" + (isRest ? " rest" : ""), title: `${k}: ${fmt(v)}, ${Math.round((v / total) * 100)}% of screen time` },
+        h("span", { class: "hc-name" }, k),
+        h("span", { class: "hc-track" }, v > 0 ? h("span", { class: "hc-bar", style: `width:${(v / max) * 100}%` }) : ""),
+        h("span", { class: "hc-value" }, v > 0 ? fmt(v) : "–"))));
+  };
   // A bar per area, in the fixed order of the lists so days compare at a glance.
   const drawChart = (cur: Partial<Record<TimeArea, number>>, total: number) => {
     if (!total) { hoursChart.replaceChildren(); hoursChart.hidden = true; return; }
@@ -192,6 +216,7 @@ export function todayView(page: HTMLElement, app: App, dateArg?: string) {
       try { await resync(); } finally { if (b.isConnected) { b.disabled = false; b.textContent = "Import time audit"; } }
     } }, "Import time audit");
     drawHours();
+    drawScreen(t?.screen);
     tuBox.replaceChildren(
       h("div", { class: "field" }, h("label", {}, "Hours of the day", h("span", { class: "hint" }, "filled in when you import or paste a line")), hoursBox, hoursTotal),
       t ? h("p", { class: "derived" }, `${describeTimeUse(t)}.`) : "",
@@ -199,6 +224,7 @@ export function todayView(page: HTMLElement, app: App, dateArg?: string) {
       t ? h("details", { class: "analysis" }, h("summary", {}, "Paste a line by hand instead"), input, preview) : h("div", {}, input, preview),
       h("div", { class: "row-end" }, check),
       hoursChart,
+      screenChart,
     );
   };
 

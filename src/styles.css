@@ -462,3 +462,5 @@ label.check.block { display: flex; margin: 8px 0; }
 .hc-row.rest .hc-name, .hc-row.rest .hc-value { color: var(--muted); font-style: italic; }
 .hc-row.rest .hc-bar { background: var(--line-strong); }
 .hc-title { font-weight: 600; font-size: 14px; margin: 14px 0 2px; }
+.screen-chart .hc-bar { background: var(--cool); }
+.hc-sub { margin: 0 0 4px; }
