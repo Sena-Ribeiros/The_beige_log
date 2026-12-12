@@ -122,9 +122,14 @@ export function todayView(page: HTMLElement, app: App, dateArg?: string) {
   const hoursBox = h("div", { class: "hours-grid" });
   const hoursTotal = h("p", { class: "hint block hours-total" });
   const hoursChart = h("div", { class: "hours-chart", role: "img" });
-  // Shades of the app's terracotta accent (his wish), dark to light, one per kind of screen use.
-  const SCREEN_COLOURS = ["#7a3218", "#b4552f", "#d27a52", "#e6a07c", "#f0c3a8", "#5a2512"];
-  const SCREEN_KIND_ORDER = [/youtube/i, /instagram/i, /social/i, /messag/i, /browser|chrome|comet|web/i];
+  // Each kind wears the colour of its own app (his wish): YouTube red, Instagram pink, and so on.
+  const SCREEN_BRANDS: [RegExp, string][] = [
+    [/youtube/i, "#ff0000"], [/instagram/i, "#e1306c"], [/whatsapp|messag/i, "#25d366"],
+    [/facebook|other social|social/i, "#1877f2"], [/chrome|browser|web/i, "#fbbc05"], [/comet|perplexity/i, "#20808d"],
+    [/tiktok/i, "#25f4ee"], [/reddit/i, "#ff4500"], [/telegram/i, "#26a5e4"], [/netflix/i, "#b20710"], [/spotify/i, "#1db954"],
+  ];
+  // For kinds with no known app colour.
+  const SCREEN_SPARE = ["#6a4ce2", "#8a6d3b", "#00b894", "#ee7fac", "#5a2512"];
   // Screen time from the line: device totals on top, then each kind of use the line names
   // (YouTube, Instagram, ...), and whatever is left of the total as "Other".
   const screenChart = h("div", { class: "hours-chart screen-chart", role: "img" });
@@ -140,14 +145,13 @@ export function todayView(page: HTMLElement, app: App, dateArg?: string) {
     if (rest >= 0.05) kinds.push(["Other", rest, true]);
     const sub = [...devices.map(([k, v]) => `${k.charAt(0).toUpperCase() + k.slice(1)} ${fmt(v)}`), sc.unlocks !== undefined ? `${sc.unlocks} unlocks` : ""].filter(Boolean).join(" · ");
     // Colours follow the kind, never its place, so YouTube is the same colour every day.
-    const used = new Set<number>();
+    const used = new Set<string>();
     const colourOf = (k: string, isRest: boolean) => {
       if (isRest) return "var(--line-strong)";
-      let i = SCREEN_KIND_ORDER.findIndex((re) => re.test(k));
-      if (i < 0 || used.has(i)) i = SCREEN_COLOURS.findIndex((_, j) => !used.has(j));
-      if (i < 0) return "var(--line-strong)";
-      used.add(i);
-      return SCREEN_COLOURS[i];
+      const brand = SCREEN_BRANDS.find(([re, c]) => re.test(k) && !used.has(c))?.[1];
+      const c = brand ?? SCREEN_SPARE.find((x) => !used.has(x)) ?? "var(--line-strong)";
+      used.add(c);
+      return c;
     };
     const parts = kinds.filter(([, v]) => v > 0).map(([k, v, isRest]) => ({ k, v, isRest, c: colourOf(k, isRest) }));
     const tip = (k: string, v: number) => `${k}: ${fmt(v)}, ${Math.round((v / total) * 100)}% of screen time`;
